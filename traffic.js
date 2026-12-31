@@ -560,7 +560,7 @@ class Traffic {
   put(c, dt) {
     const R = this.w.road, d = c.g.userData, p = R.at(c.s, c.u, this.pt), sl = Math.atan(R.slope(c.s) * c.dir), y = R.y(c.s), k = R.k(c.s), g = c.g, pu = c.pu === undefined ? c.u : c.pu;
     if (dt > 0) c.yaw = damp(c.yaw, c.v > 1 ? clamp((c.u - pu) / (c.v * dt), -.12, .12) * c.dir : 0, 5, dt); c.pu = c.u;
-    g.position.set(p.x, y + .005, p.z); g.rotation.set(sl, -R.th(c.s) + (c.dir < 0 ? Math.PI : 0) - c.yaw, 0, 'YXZ');
+    g.position.set(p.x, y + .005, p.z); g.rotation.set(sl, -R.th(c.s) + (c.dir < 0 ? Math.PI : 0) - c.yaw + (c.hy || 0), 0, 'YXZ');
     /* sprung body: leans out of bends, squats and dives, shakes on rough ground */
     if (dt > 0 && dt < .2) {
       const soft = d.soft || 1, rough = (this.w.route.paved ? .25 : 1) * Math.min(1, c.v / 9), lat = c.v * c.v * k * c.dir, wr = d.lean ? -Math.atan(lat / 9.8) : clamp(lat * .011 / soft, -.05, .05) + (noise(c.s * .55, c.ph) - .5) * .022 * rough, wp = d.lean ? 0 : clamp(c.a * .0065, -.035, .02) + (noise(c.s * .5, c.ph + 40) - .5) * .016 * rough, n = 7.5 * soft + 2, h = dt / 2;
@@ -583,12 +583,12 @@ class Traffic {
       const kk = Math.max(Math.abs(R.k(c.s)), Math.abs(R.k(c.s + c.dir * 18))), free = Math.max(.01, c.v0 * (1 - Math.min(.45, kk * 28))); // slow for bends
       let a = Math.max(-2.2, 1.5 * (1 - Math.pow(c.v / free, 4)));
       /* intelligent-driver spacing: brakes gently and early behind anything in the lane */
-      const follow = (gap, v) => { const want = 2.6 + Math.max(0, c.v * 1.15 + c.v * (c.v - v) / 4.2); a = Math.min(a, 1.5 * (1 - Math.pow(want / Math.max(.3, gap), 2))); if (gap < 1.4) c.v = Math.min(c.v, Math.max(0, v)); };
+      const follow = (gap, v, hold) => { const want = 2.6 + Math.max(0, c.v * 1.15 + c.v * (c.v - v) / 4.2); a = Math.min(a, 1.5 * (1 - Math.pow(want / Math.max(.3, gap), 2))); if (gap < 1.4 && !hold) c.v = Math.min(c.v, Math.max(0, v)); };
       for (const o of L) if (o !== c && o.dir === c.dir) { const gap = (o.s - c.s) * c.dir, cl = gap - (o.len + c.len) / 2; if (gap > 0 && cl < 80) follow(cl, o.v); }
       const gp = (P.s - c.s) * c.dir - c.len / 2 - 1, over = Math.abs(P.u - c.u) - c.wid / 2 - .38, ahead = gp > 0 && gp < 60; let side = 0;
-      if (ahead && over < .25) { follow(gp, P.v * Math.cos(P.phi) * c.dir); if (c.dir < 0 && gp < 45 && c.honk <= 0) { c.honk = 4; if (this.onHonk) this.onHonk(gp, c.kind); } }
+      if (ahead && over < .25 && (!P.crash || c.v0)) { follow(gp, P.crash ? 0 : P.v * Math.cos(P.phi) * c.dir, P.v > 3); if (c.dir < 0 && P.v > 3) a = Math.max(a, -4.5); /* no vehicle can stop dead in front of a moving rider */ if (c.dir < 0 && gp < 45 && c.honk <= 0) { c.honk = 4; if (this.onHonk) this.onHonk(gp, c.kind); } }
       if (ahead && c.dir < 0 && over < .9) side = Math.max(0, Math.min(.4, 1.6 - c.wid / 2)); // give an oncoming rider some room
-      c.side = damp(c.side, side, 1.6, dt); c.u = this.lane(c); if (c.v0 === 0) a = -7;
+      c.side = damp(c.side, side, 1.6, dt); c.u = this.lane(c); if (c.v0 === 0) a = c.soft ? -1.6 : -7;
       c.honk -= dt; a = clamp(a, -7.5, 1.5); c.a = damp(c.a, a, a < -4 ? 20 : 7, dt); c.v = Math.max(0, c.v + c.a * dt); if (c.v < .05 && a < .1) c.v = c.a = 0;
       const T = c.g.userData.tail; T.emissiveIntensity = damp(T.emissiveIntensity, a < -.8 || c.v < .3 ? 3.4 : this.lamp ? 1.4 : .35, 18, dt); c.s += c.v * c.dir * dt; this.put(c, dt);
       const ds = Math.abs(P.s - c.s) - c.len / 2 - .95, dw = Math.abs(P.u - c.u) - c.wid / 2 - .34; c.gap = Math.max(ds, dw);

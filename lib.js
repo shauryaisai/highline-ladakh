@@ -40,7 +40,7 @@ function worley(x, y, p) { // returns F2-F1 and cell id value
 function dataTex(size, srgb, buf) {
   const t = new THREE.DataTexture(buf, size, size, THREE.RGBAFormat);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.generateMipmaps = true; t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
+  t.generateMipmaps = true; t.anisotropy = matchMedia('(pointer:coarse)').matches ? 4 : 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t;
 }
 function bake(size, strength, fn) { // fn(x,y) => [height, r,g,b]
   const H = new Float32Array(size * size), A = new Uint8Array(size * size * 4), N = new Uint8Array(size * size * 4);
@@ -58,7 +58,7 @@ function bake(size, strength, fn) { // fn(x,y) => [height, r,g,b]
 }
 function canvasTex(w, h, draw) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = matchMedia('(pointer:coarse)').matches ? 4 : 8; return t;
 }
 
 function mergeColored(parts) {

@@ -656,6 +656,8 @@ class Bike {
     this.arm = [-1, 1].map((s, i) => ({ s, up: get('up' + i, rp.arms[i].up), lo: get('lo' + i, rp.arms[i].lo) })); this.L = rp.LA; if (!cache.shaded) { cache.shaded = 1; bakeShade([rp.body]); } this.torso = get('body', rp.body); for (const a of this.arm) { const m = new THREE.Mesh(new THREE.CylinderGeometry(.056, .046, this.L, 8), ghost); m.castShadow = true; a.lo.add(m); const n = m.clone(); a.up.add(n); a.zip = a.lo.children.filter(o => o.name === 'metal'); } this.torso.add(bodyGhost()); this.pose();
   }
   seg(m, p, q) { tC.copy(q).sub(p); const l = tC.length(); m.position.copy(p).addScaledVector(tC, .5); m.scale.set(1, l / this.L, 1); m.quaternion.setFromUnitVectors(Y1, tC.divideScalar(l)); }
+  /* one loose glove, wrist at the origin, for the thrown rider */
+  fist(s) { const g = new THREE.Group(), b = riderParts().gl(place3(-s * .013, -.036, -.112, 0, 0, 0, s, 1, 1), 1); b.build(g, BikeKit.mats()); for (const m of g.children) m.geometry.userData.keep = true; return g; }
   /* point both arms at the hands, which move with the bars */
   pose() {
     this.root.updateMatrixWorld(true); tM.copy(this.body.matrixWorld).invert(); const ch = this.torso.visible;

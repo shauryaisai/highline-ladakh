@@ -55,7 +55,7 @@ const GROUND_TEX = ['cliffA', 'cliffB', 'cliffC', 'dirt', 'scree', 'pack', 'asph
 window.Ground = {
   img: {}, aniso: 8,
   async load(renderer) {
-    this.aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    this.aniso = Math.min(matchMedia('(pointer:coarse)').matches ? 4 : 8, renderer.capabilities.getMaxAnisotropy());
     const files = ['plants', 'tree']; for (const k of GROUND_TEX) files.push(k + '_c', k + '_n');
     const script = new Promise((ok, no) => { const e = document.createElement('script'); e.src = 'assets/ground_models.js'; e.onload = ok; e.onerror = () => no(new Error('ground_models.js did not load')); document.head.appendChild(e); });
     await Promise.all([script, ...files.map(f => new THREE.ImageLoader().loadAsync('assets/ground_' + f + '.webp').then(i => { this.img[f] = i; }))]);
@@ -240,7 +240,7 @@ class World {
         .replace('#include <color_fragment>', `
           {vec2 q=vNormalMapUv;float t=uT*.05;vec4 a=texture2D(uNz,q*vec2(2.,1.)+vec2(0.,t)),b=texture2D(uNz,q*vec2(4.,2.)+vec2(.3,t*3.4)),c=texture2D(uNz,q*vec2(7.,3.)+vec2(.1,t*9.));
           float edge=1.-smoothstep(.05,.75,vD+(b.r-.5)*.9),fast=smoothstep(.70,.86,a.g*.62+b.g*.42);
-          gFoam=clamp(smoothstep(.42,.66,c.r)*fast*.75+edge*smoothstep(.34,.66,c.g+edge*.3),0.,1.);
+          gFoam=clamp(smoothstep(.42,.66,c.r)*fast*.75+edge*smoothstep(.44,.72,c.g*.6+b.g*.4+edge*.04)*smoothstep(-.02,.22,vD),0.,1.);
           vec3 w=mix(uShal,uDeep,smoothstep(0.,1.9,vD+(a.b-.5)*1.3))*(.72+.56*a.r);gCalm=.35+1.3*smoothstep(.3,.7,b.a);diffuseColor.rgb=mix(w,vec3(.86,.92,.93),gFoam*.9);}`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(roughness,.8,gFoam);')
         .replace('#include <normal_fragment_maps>', `
@@ -370,7 +370,7 @@ class World {
     const grp = new THREE.Group(); grp.position.set(ox, 0, oz);
     const m = new THREE.Mesh(g, this.mat); m.receiveShadow = true; m.castShadow = true; grp.add(m);
     if (r.water) grp.add(this.waterStrip(s0, ox, oz, P));
-    this.props(grp, s0, ox, oz); this.scene.add(grp); this.dirty = true;
+    grp.userData.items = {}; grp.userData.todo = () => { grp.userData.todo = null; this.props(grp, s0, ox, oz); this.dirty = true; }; this.scene.add(grp); this.dirty = true;
     return grp;
   }
   /* river surface; depth at each vertex comes from the terrain heights just built, so foam follows the banks */
@@ -470,7 +470,7 @@ class World {
       K.mesh.forEach((m, i) => { m.count = n[i]; m.visible = n[i] > 0; m.position.set(ox, 0, oz); if (n[i]) m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; });
     }
     // distant chunks draw a thinned triangle list over the same vertices
-    const I = this.triangles(); for (const [k, c] of this.chunks) { const g = c.children[0].geometry, far = k > here + (this.simple ? 1 : 3) || k < here - 1, want = far ? I.lite : I.inner; if (g.index.array !== want) c.children[0].geometry = this.withIndex(g, want); }
+    const I = this.triangles(); for (const [k, c] of this.chunks) { c.children[0].castShadow = !this.simple || (k >= here - 1 && k <= here + 2); const g = c.children[0].geometry, far = k > here + (this.simple ? 1 : 3) || k < here - 1, want = far ? I.lite : I.inner; if (g.index.array !== want) c.children[0].geometry = this.withIndex(g, want); }
   }
   /* same vertex buffers, other triangle list */
   withIndex(g, list) { const h = new THREE.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]); h.setIndex(new THREE.BufferAttribute(list, 1)); h.boundingSphere = g.boundingSphere; g.attributes = {}; g.dispose(); return h; } // dispose frees only the old index
@@ -579,8 +579,9 @@ class World {
     this.time += dt; this.wet.uT.value = this.time % 2000;
     const here = Math.floor(s / CH), a = Math.max(0, here - 2), b = here + ahead; let n = 0;
     for (const [k, g] of this.chunks) if (k < a || k > b + 1) { this.drop(g); this.chunks.delete(k); }
+    if (max === 1 && this.chunks.has(here + 2)) for (const c of this.chunks.values()) if (c.userData.todo) { c.userData.todo(); if (this.dirty) { this.here = here; this.dirty = false; this.fillSlots(s); } return 0; } // a far piece gets its stones and plants one frame after its ground
     const order = []; for (let k = here; k <= b; k++) order.push(k); for (let k = here - 1; k >= a; k--) order.push(k);
-    for (const k of order) if (!this.chunks.has(k) && n < max) { this.chunks.set(k, this.build(k)); n++; }
+    for (const k of order) if (!this.chunks.has(k) && n < max) { const c = this.build(k); this.chunks.set(k, c); n++; if (max > 1 || k <= here + 2) c.userData.todo(); }
     if (this.dirty || Math.abs(s - this.filled) > 15) { this.here = here; this.dirty = false; this.fillSlots(s); }
     return n;
   }
