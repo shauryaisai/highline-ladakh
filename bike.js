@@ -3,7 +3,7 @@
 'use strict';
 const dialA = t => (135 + 270 * t) * Math.PI / 180;
 /* clock face, 1024 px so the figures stay crisp close up */
-function dial(label, max, step, red) {
+function dial(label, max, step, red, num) {
   return canvasTex(1024, 1024, (g, w) => {
     const c = w / 2, gr = g.createRadialGradient(c, c * .8, 40, c, c, c); g.fillStyle = '#04070f'; g.fillRect(0, 0, w, w);
     gr.addColorStop(0, '#15264f'); gr.addColorStop(.7, '#0c1735'); gr.addColorStop(1, '#050a18'); g.fillStyle = gr; g.beginPath(); g.arc(c, c, c, 0, TAU); g.fill();
@@ -17,7 +17,7 @@ function dial(label, max, step, red) {
     }
     g.fillStyle = '#b9c6e6'; g.font = '600 54px "Barlow Condensed",sans-serif'; g.fillText(label, c, c - 150);
     const box = (y, t, wd) => { g.fillStyle = '#02040a'; g.fillRect(c - wd / 2, y - 40, wd, 80); g.strokeStyle = '#56627f'; g.lineWidth = 4; g.strokeRect(c - wd / 2, y - 40, wd, 80); g.fillStyle = '#eef2ff'; g.font = '600 64px "Barlow Condensed",sans-serif'; if (t.length > 6) { g.font = '600 54px "Barlow Condensed",sans-serif'; g.fillText(t, c, y + 3); } else [...t].forEach((k, i) => g.fillText(k, c + (i - (t.length - 1) / 2) * 42, y + 3)); };
-    box(c + 190, red ? '650 TWIN' : '00226', 236);
+    box(c + 190, red ? num + ' TWIN' : '00226', 236);
     if (!red) { g.fillStyle = '#b9c6e6'; g.font = '600 38px "Barlow Condensed",sans-serif'; g.fillText('KM', c, c + 258); }
   });
 }
@@ -236,6 +236,12 @@ const BikeKit = window.BikeKit = {
     g.fillStyle = '#e8e8e8'; g.font = '700 46px "Barlow Condensed",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('HIGHLINE  TRAILWAY', S * .4, 72); g.font = '600 30px "Barlow Condensed",sans-serif'; g.fillText('130/70-18', S * .86, 72); g.save(); g.translate(S / 2, 440); g.rotate(Math.PI); g.font = '700 46px "Barlow Condensed",sans-serif'; g.fillText('HIGHLINE  TRAILWAY', S * .1, 0); g.font = '600 30px "Barlow Condensed",sans-serif'; g.fillText('130/70-18', -S * .36, 0); g.restore();
     const d = g.getImageData(0, 0, S, S).data, t = bake(512, 5, (x, y) => { const h = d[((y * S | 0) * S + (x * S | 0)) * 4] / 255, tread = y > .27 && y < .73, w = noise(x * 90, y * 90, 90, 90), dust = clamp(fbm(x * 8, y * 8, 4, 8, 8) * 1.7 - .30, 0, 1) * (tread ? .5 : .3) + (tread && h < .2 ? .35 : 0), v = h < .2 && !tread ? .5 : tread && h < .2 ? .35 : 1; return [h * 1.4 + w * .12, lerp(.225 * v, .54, dust * .8), lerp(.215 * v, .46, dust * .8), lerp(.205 * v, .36, dust * .8)]; });
     return new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.normal, roughness: .88, metalness: 0 });
+  },
+  /* number plate and side badge follow the chosen motorcycle */
+  badge(n) {
+    const m = this.mats().decal, g = m.map.image.getContext('2d'); if (m.userData.n === n) return; m.userData.n = n; g.save(); g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#f2efe4'; g.fillRect(30, 134, 196, 58); g.fillStyle = '#111'; g.font = '700 74px "Barlow Condensed",sans-serif'; g.fillText(n, 128, 168);
+    g.clearRect(512, 256, 256, 256); g.fillStyle = '#d8b25a'; g.font = '700 150px "Barlow Condensed",sans-serif'; g.fillText(n, 640, 384); g.restore(); m.map.needsUpdate = true;
   },
   /* small printed things share one sheet: cells of 256 px in a 1024 sheet */
   decals() {
@@ -594,7 +600,7 @@ const Y1 = new THREE.Vector3(0, 1, 0), tA = V3(), tB = V3(), tC = V3(), tD = V3(
 const shared = () => cache.g = cache.g || {}; // rider meshes survive a change of motorcycle
 class Bike {
   constructor(spec, paint) {
-    this.spec = spec; const scr = spec.scr, root = this.root = new THREE.Group(), body = this.body = new THREE.Group(), st = this.steer = new THREE.Group(), M = BikeKit.mats(); root.add(body);
+    this.spec = spec; const scr = spec.scr, root = this.root = new THREE.Group(), body = this.body = new THREE.Group(), st = this.steer = new THREE.Group(), M = BikeKit.mats(), num = spec.name.split(' ').pop(); BikeKit.badge(num); root.userData.bike = true; root.add(body);
     this.paintMat = new THREE.MeshPhysicalMaterial({ roughness: .30, metalness: .12, clearcoat: 1, clearcoatRoughness: .04 }); this.plainMat = this.paintMat.clone(); this.setPaint(paint);
     const mats = Object.assign({}, M, { spokes: M.metal, paint: this.paintMat, plain: this.plainMat });
     /* moving groups: the bars turn about a raked stem; G is bike space again, but turns with the bars */
@@ -620,7 +626,7 @@ class Bike {
     this.glass = []; for (const s of [-1, 1]) { const mh = new THREE.Group(); mh.position.set(s * D.mx, D.my, D.mz); mh.rotation.set(-.12, -s * .24, 0); G.add(mh); const cg = new THREE.CircleGeometry(.0586, 48), uv = cg.attributes.uv; for (let i = 0; i < uv.count; i++) { const x = uv.getX(i); uv.setX(i, s < 0 ? 1 - .5 * x : .5 - .5 * x); } const gl = add(mh, cg, M.amber, 0, 0, .0066); gl.castShadow = false; this.glass.push(gl); }
     /* clock faces and needles */
     this.needle = []; this.dials = []; const nm = mat(0xff6a3c, .5, 0, { emissive: 0xff4a22, emissiveIntensity: .35 });
-    [[-1, dial('km/h', 200, 40)], [1, dial('rpm x1000', 9, 1, 7.5)]].forEach(([s, t]) => {
+    [[-1, dial('km/h', 200, 40)], [1, dial('rpm x1000', 9, 1, 7.5, num)]].forEach(([s, t]) => {
       const o = new THREE.Group(); o.position.set(s * .0585, D.cy, -.532); o.rotation.x = -.62; G.add(o); const dm = new THREE.MeshStandardMaterial({ map: t, roughness: .9, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: .12, envMapIntensity: .3 }); this.dials.push(dm); add(o, new THREE.CircleGeometry(.0513, 56), dm, 0, 0, .0014).castShadow = false;
       const n = new THREE.Group(); n.position.z = .0036; const sh = new THREE.Shape([[-.013, -.0016], [.030, -.0011], [.0435, -.0004], [.0435, .0004], [.030, .0011], [-.013, .0016]].map(p => new THREE.Vector2(...p))); n.add(new THREE.Mesh(new THREE.ShapeGeometry(sh), nm)); const hub = new Bag(); hub.add(turn([[0, 0], [.0062, 0], [.0062, .0018], [.005, .0026], [0, .0028]], 22), 'black', place3(0, 0, -.0006, HALF)); hub.build(n, mats, false); o.add(n); this.needle.push(n);
     });
@@ -663,7 +669,7 @@ class Bike {
     this.root.updateMatrixWorld(true); tM.copy(this.body.matrixWorld).invert(); const ch = this.torso.visible;
     for (let i = 0; i < 2; i++) { const a = this.arm[i], s = a.s; this.hands[i].localToWorld(tA.set(s * .013, .036, .112)).applyMatrix4(tM); ch ? tB.set(.022 + s * .186, 1.278 - s * .018, .138) : tB.set(s * .235, 1.13, .50); tD.copy(tB).lerp(tA, .5); tD.x += s * (ch ? .085 + s * .018 : .075); tD.y -= ch ? .095 + s * .022 : .075; tD.z += .03; this.seg(a.up, tD, tB); this.seg(a.lo, tA, tD); }
   }
-  setLight(v) { if (v === !!this.light) return; this.light = v; if (this.mode) this.dress(this.fallen ? 'chase' : this.mode); } // simpler cockpit for weak phones
+  setLight(v) { if (v === !!this.light) return; this.light = v; const h = window.highline; if (h && h.state === 'crash') return; /* the thrown rider is drawn apart; dressed again after the crash */ if (this.mode) this.dress(this.fallen ? 'chase' : this.mode); } // simpler cockpit for weak phones
   show(mode) { this.mode = mode; this.fallen = false; this.dress(mode); }
   /* The tank hides the engine and back wheel from the rider, so they are drawn only while the camera is away from the saddle (start swoop, crash). */
   lookFrom() {
@@ -681,7 +687,10 @@ class Bike {
     this.tailMat.emissiveIntensity = o.brake > .03 ? 3.2 : .5; this.lever.rotation.y = -.1 * o.brake; this.lamp.intensity = o.lamp ? (o.night ? 48 : 6) : 0; this.lens.emissiveIntensity = o.lamp ? 2.2 : .12; for (const d of this.dials) d.emissiveIntensity = o.night ? .75 : .1;
     if (this.torso.visible || this.gloves.visible) this.pose(); this.lookFrom();
   }
-  dispose() { this.root.traverse(o => { if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose(); }); }
+  dispose() { // the shared finishes and the rider stay; the rest is freed, or phones run out of memory after a few changes
+    const keep = new Set(Object.values(BikeKit.mats())); keep.add(ghost);
+    this.root.traverse(o => { if (o.geometry && !o.geometry.userData.keep) o.geometry.dispose(); const m = o.material; if (!m || keep.has(m)) return; keep.add(m); for (const t of [m.map, m.emissiveMap]) if (t && !t.isRenderTargetTexture) t.dispose(); if (!m.map || !m.map.isRenderTargetTexture) m.dispose(); });
+  }
 }
 return Bike;
 })();

@@ -137,12 +137,14 @@ function envLevels() { const e = sky.envI; world.mat.envMapIntensity = world.roc
 const spot = () => 240 + Math.floor(Math.random() * 7000);
 /* a good place to park: fairly straight and level */
 function vista() { let best = 300, sc = 1e9; for (let i = 0; i < 40; i++) { const s = spot(), k = Math.abs(world.road.k(s)) * 90 + Math.abs(world.road.k(s + 50)) * 40 + Math.abs(world.road.slope(s)) * 12; if (k < sc) { sc = k; best = s; } } return best; }
-function newBike() { if (bike) { scene.remove(bike.root); bike.dispose(); } bike = new Bike(BIKES[store.bike], store.paint); scene.add(bike.root); bike.setLight(!!L.light); Crash.use({ get world() { return world; }, traffic, bike, P, scene, thud: k => sound.thud(k), px: () => H * pr * .9 }); for (const g of bike.glass) g.material = mirrorMat; }
+/* the chosen motorcycle replaces whatever stands there: never two at once */
+function swapBike() { if (bike.spec === BIKES[store.bike]) return; newBike(); bike.show('garage'); placeBike(); post.cut(); renderer.shadowMap.needsUpdate = true; }
+function newBike() { if (bike) { Crash.stop(); for (const o of scene.children.filter(o => o.userData.bike)) scene.remove(o); bike.dispose(); } bike = new Bike(BIKES[store.bike], store.paint); scene.add(bike.root); bike.setLight(!!L.light); Crash.use({ get world() { return world; }, traffic, bike, P, scene, thud: k => sound.thud(k), px: () => H * pr * .9 }); for (const g of bike.glass) g.material = mirrorMat; }
 function garage() {
   if (state === 'ride' || state === 'pause' || state === 'crash') keep(); state = 'garage'; stand(); traffic.clear(); world.setGate(null); cam.chase = null; bike.show('garage'); for (const i of ['hud', 'over', 'paused', 'skip', 'unhide', 'settings']) $(i).hidden = true; $('menu').hidden = false; labels();
 }
 function keep() { if (P.dist > 30) { store.saved = { route: store.route, s: Math.round(P.s), dist: Math.round(P.base + P.dist) }; save(); } }
-function begin(resume) {
+function begin(resume) { swapBike();
   if (state !== 'garage') return; sound.on(); P.dist = 0; P.base = 0; run.max = 0; run.n = 0; run.lamp = TIME[store.time] !== 'day'; traffic.nearMiss = 0;
   if (resume && store.saved) { const sv = store.saved; if (sv.route !== store.route || Math.abs(sv.s - P.s) > 1) { store.route = sv.route; loadRoute(sv.s); } P.base = sv.dist; }
   traffic.mode = TRAF[store.traffic][0]; traffic.timer = 1.5; run.t = 55; run.next = P.s + 700; world.setGate(store.ride ? run.next : null);
@@ -200,7 +202,7 @@ click('oGo', () => { $('over').hidden = true; if (state === 'done') { stand(); P
 const busy = f => { $('flash').style.opacity = .85; setTimeout(() => { if (state === 'garage') f(); $('flash').style.opacity = 0; }, 40); };
 const route = d => { cyc('route', ROUTES.length, d); busy(() => { loadRoute(300); const s = vista(); loadAt(s); }); }; function loadAt(s) { P.s = s; stand(); world.update(P.s, 0, 99, AHEAD()); }
 click('rPrev', () => route(-1)); click('rNext', () => route(1)); click('traffic', () => cyc('traffic', 3)); click('newStart', () => busy(() => loadAt(vista()))); click('time', () => { cyc('time', 3); busy(() => { toneFor(); sky.set(world.route, TIME[store.time], renderer); envLevels(); dust.m.material.uniforms.c.value.setRGB(...world.route.ground).multiplyScalar(store.time === 2 ? .06 : .8); }); });
-click('ride', () => cyc('ride', 2)); click('bike', () => { cyc('bike', BIKES.length); newBike(); bike.show('garage'); }); click('paint', () => { cyc('paint', PAINTS.length); bike.setPaint(store.paint); });
+click('ride', () => cyc('ride', 2)); click('bike', () => { cyc('bike', BIKES.length); busy(swapBike); }); click('paint', () => { cyc('paint', PAINTS.length); bike.setPaint(store.paint); });
 click('hide', () => { $('menu').hidden = true; $('unhide').hidden = false; }); click('unhide', () => { $('menu').hidden = false; $('unhide').hidden = true; });
 click('setBtn', () => settings(true)); click('pSet', () => settings(true)); click('setDone', () => settings(false)); click('assist', () => cyc('assist', 3)); click('units', () => cyc('mph', 2)); click('qual', () => { cyc('qual', 5); if (store.qual === 0) { store.level = 2; store.res = 0; save(); } quality(); });
 for (const k of ['vol', 'sens']) $(k).addEventListener('input', () => { store[k] = +$(k).value; save(); });
