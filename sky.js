@@ -54,7 +54,7 @@ const HAZE_GLSL = `uniform vec3 hlHor,hlZen,hlGlow,hlSun;
 const SkyKit = window.SkyKit = {
   tex: {}, tile: null,
   async load(renderer) {
-    const img = f => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = 'assets/' + f; });
+    const img = f => new Promise(ok => { const i = Object.assign(new Image(), { crossOrigin: "anonymous" }); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = 'assets/' + f; });
     const [day, rain, dusk, ridge, height] = await Promise.all(['sky_day.jpg', 'sky_rain.jpg', 'sky_dusk.jpg', 'sky_ridge.jpg', 'sky_height.png'].map(img));
     const plain = (r, g, b) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1); t.needsUpdate = true; return t; };
     const mk = (i, f) => { if (!i) return f; const t = new THREE.Texture(i); t.flipY = false; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };

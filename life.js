@@ -217,7 +217,7 @@ window.Life = (() => {
   async function load() {
     if (!window.LIFE_DATA) await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = DIR; s.onload = ok; s.onerror = () => bad(new Error('missing ' + DIR)); document.head.appendChild(s); });
     root = new THREE.Group(); weave = makeWeave(); makeBlobs(); makeBirds();
-    await Promise.all(Object.keys(LIFE_DATA).map(n => new Promise((ok, bad) => { const d = LIFE_DATA[n], i = new Image(); i.onload = () => { kinds[n] = { d, img: i }; ok(); }; i.onerror = () => bad(new Error('texture of ' + n)); i.src = 'data:image/webp;base64,' + d.tex; })));
+    await Promise.all(Object.keys(LIFE_DATA).map(n => new Promise((ok, bad) => { const d = LIFE_DATA[n], i = Object.assign(new Image(), { crossOrigin: "anonymous" }); i.onload = () => { kinds[n] = { d, img: i }; ok(); }; i.onerror = () => bad(new Error('texture of ' + n)); i.src = 'data:image/webp;base64,' + d.tex; })));
     window.LIFE_DATA = null; ready = true;
   }
   return { load, place, drop, update, _kinds: kinds, _kind: kind, _groups: groups, _plan: plan, _put(f) { return f; } };

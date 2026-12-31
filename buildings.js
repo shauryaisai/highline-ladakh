@@ -448,7 +448,7 @@ window.Buildings = (() => {
   }
 
   /* ---------- load: textures and material ---------- */
-  const img = src => new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error('missing ' + src)); i.src = src; });
+  const img = src => new Promise((ok, bad) => { const i = Object.assign(new Image(), { crossOrigin: "anonymous" }); i.onload = () => ok(i); i.onerror = () => bad(new Error('missing ' + src)); i.src = src; });
   function arrayTex(sheets, srgb) { // cut four 2x2 sheets into 16 layers of 512 px, bottom row first
     const n = 512, buf = new Uint8Array(n * n * 4 * 16), c = document.createElement('canvas'); c.width = c.height = 1024; const g = c.getContext('2d', { willReadFrequently: true }); g.scale(1, -1);
     sheets.forEach((im, k) => { g.drawImage(im, 0, -1024, 1024, 1024); for (let q = 0; q < 4; q++) buf.set(g.getImageData((q % 2) * n, q < 2 ? n : 0, n, n).data, (k * 4 + q) * n * n * 4); });
