@@ -2,7 +2,7 @@
 
 A first-person café-racer ride through the mountains, in the browser or as an Android app. Four routes, day, dusk and night, two-way traffic, and separate gas, brake and steering sliders.
 
-**Play in the browser:** https://shauryaisai.github.io/highline-ladakh/
+**Play in the browser:** https://raw.githack.com/shauryaisai/highline-ladakh/main/index.html (tap "Open the page" on the notice, no login needed)
 
 **Android app:** download [Highline-Ladakh.apk](https://github.com/shauryaisai/highline-ladakh/raw/main/Highline-Ladakh.apk) (Android 8 or later). Android will ask you to allow installs from this source.
 
