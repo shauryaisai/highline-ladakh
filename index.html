@@ -64,6 +64,7 @@ body.short .sheet>div{padding:14px 22px}body.short .sheet h2{font-size:30px}body
 body.mid #top div{gap:16px}body.mid #top,body.mid #bot{padding-left:18px;padding-right:calc(14px + var(--sr))}body.mid #bot{gap:14px}body.mid #bot button{font-size:20px}body.mid #top button{font-size:18px}body.mid #panel{padding-left:calc(18px + var(--sl));padding-right:18px}
 body.tall #panel{inset:auto 0 0 0;width:auto;height:auto;max-height:calc(56*var(--vh));padding:16px 20px calc(12px + var(--sb))}body.tall #panel h1{font-size:44px;margin-bottom:8px}body.tall #top{left:0;padding-left:14px;padding-right:14px}body.tall #top div{gap:12px}body.tall #top button{font-size:17px}body.tall #bot{left:0;bottom:auto;top:calc(62px + var(--st));background:none;padding:8px 14px 0;gap:10px}body.tall #bot button{font-size:19px}body.tall #steer{width:calc(44*var(--vw));left:12px;bottom:calc(40px + var(--sb))}body.tall .ped{height:170px;width:60px}body.tall #brake{right:88px}body.tall #btns{gap:6px;top:calc(66px + var(--st))}body.tall #goal{top:calc(16px + var(--st));left:auto;right:16px;transform:none}
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
+#vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 75% 85% at 50% 48%,transparent 55%,rgba(4,6,10,.5) 100%)}
 /* phones held upright: the whole game turns sideways, so it is always horizontal */
 #app{position:fixed;inset:0;overflow:hidden}
 body.rot #app{inset:auto;top:0;left:100%;width:calc(100*var(--vw));height:calc(100*var(--vh));transform-origin:0 0;transform:rotate(90deg)}
@@ -73,6 +74,7 @@ body.rot{--sl:env(safe-area-inset-top,0px);--sr:env(safe-area-inset-bottom,0px);
 <body>
 <div id="app">
 <canvas id="view" aria-label="3D view of the road"></canvas>
+<div id="vig" aria-hidden="true"></div>
 <div id="menu" hidden>
   <div id="panel">
     <h1>Highline Ladakh</h1>

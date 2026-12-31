@@ -30,7 +30,7 @@ class Post {
   size(r) {
     const s = r.getDrawingBufferSize(new THREE.Vector2()); if (this.rt && this.rt.width === s.x && this.rt.height === s.y) return;
     if (this.rt) { this.rt.depthTexture.dispose(); this.rt.dispose(); }
-    this.rt = new THREE.WebGLRenderTarget(s.x, s.y, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(s.x, s.y, THREE.UnsignedIntType) }); this.u.tex.value = this.rt.texture; this.u.dep.value = this.rt.depthTexture;
+    this.rt = new THREE.WebGLRenderTarget(s.x, s.y, { type: THREE.HalfFloatType, samples: this.samples || 4, depthTexture: new THREE.DepthTexture(s.x, s.y, THREE.UnsignedIntType) }); this.u.tex.value = this.rt.texture; this.u.dep.value = this.rt.depthTexture;
   }
   /* o: {dt, blur 0..1, chase, night} */
   render(r, scene, camera, o) {

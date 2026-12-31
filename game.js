@@ -6,7 +6,7 @@ const KEY = 'highline-v1';
 const store = Object.assign({ route: 0, bike: 0, paint: 0, time: 0, traffic: 0, ride: 0, vol: 70, sens: 100, assist: 1, qual: 0, mph: 0, cam: 0, saved: null, best: {} }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })());
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { } };
 const TIME = ['day', 'dusk', 'night'], TIMEN = ['Day sky', 'Golden hour', 'Night sky'], TRAF = [['two', 'Two-way'], ['one', 'Same way only'], ['off', 'Off']], RIDES = ['Free ride', 'Checkpoints'], QUAL = ['Auto', 'High', 'Low'], ASSIST = ['Off', 'Light', 'Strong'];
-for (const [k, n] of [['route', 4], ['bike', BIKES.length], ['paint', PAINTS.length], ['time', 3], ['traffic', 3], ['ride', 2], ['assist', 3], ['qual', 3], ['cam', 2]]) if (!(store[k] >= 0 && store[k] < n)) store[k] = 0;
+for (const [k, n] of [['route', 4], ['bike', BIKES.length], ['paint', PAINTS.length], ['time', 3], ['traffic', 3], ['ride', 2], ['assist', 3], ['qual', 3], ['cam', 3]]) if (!(store[k] >= 0 && store[k] < n)) store[k] = 0;
 
 let renderer, scene, camera, tex, world, sky, bike, traffic, mirrorRT, mirrorCam, mirrorMat, dust, post;
 let W = 1, H = 1, state = 'load', pr = 1, slow = 0, frame = 0, clock = 0;
@@ -58,7 +58,7 @@ function crashStep(dt) {
   if (P.crash > 1.7 && $('over').hidden) { showOver(run.why, `${(P.dist / 1000).toFixed(2)} km this ride, top speed ${spd(run.max)}.`, 'Get back on'); }
 }
 function showOver(t, p, b) { $('oT').textContent = t; $('oP').textContent = p; $('oGo').textContent = b; $('over').hidden = false; $('oGo').focus({ preventScroll: true }); }
-function stand() { bike.blob.visible = true; Object.assign(P, { u: -1.8, phi: 0, v: 0, lean: 0, k: 0, gear: 1, st: 0, crash: 0, fall: 0, fv: 0, pitch: 0, shake: 0, shift: 0, rpm: .13 }); input.steer = input.gas = input.brake = 0; traffic.clear(P.s, 60); }
+function stand() { Object.assign(head, { x: 0, vx: 0, y: 0, vy: 0, z: 0, vz: 0, yaw: 0, roll: 0, v: 0, a: 0 }); bike.blob.visible = true; Object.assign(P, { u: -1.8, phi: 0, v: 0, lean: 0, k: 0, gear: 1, st: 0, crash: 0, fall: 0, fv: 0, pitch: 0, shake: 0, shift: 0, rpm: .13 }); input.steer = input.gas = input.brake = 0; traffic.clear(P.s, 60); }
 
 /* ---------- placing things ---------- */
 function placeBike() {
@@ -66,10 +66,20 @@ function placeBike() {
   b.position.set(pt.x, R.y(P.s) + world.bump(P.s, P.u) + moving - (P.fall ? P.fall - 1 : 0), pt.z); b.rotation.set(Math.atan(R.slope(P.s) * Math.cos(P.phi)) - P.pitch * .6, -psi, 0, 'YXZ');
   const parked = state === 'garage' || (state === 'intro' && cam.intro < .75); const L = parked ? -.16 : P.lean; bike.body.rotation.z = -L; bike.body.position.y = -Math.abs(Math.sin(L)) * .03 + (P.crash ? .12 * Math.sin(Math.min(1.36, Math.abs(P.lean))) : 0);
 }
-const EYE = [0, 1.43, .30], PITCH = -.25;
+/* rider's eye: low behind the clocks, looking level up the road. The seat view sits higher and shows more of the motorcycle. */
+const EYES = { 0: [0, 1.26, .0, -.15], 2: [0, 1.43, .30, -.25] };
+const head = { x: 0, vx: 0, y: 0, vy: 0, z: 0, vz: 0, yaw: 0, roll: 0, v: 0, a: 0 };
+/* the head hangs on a soft spring: it sways out of bends, dips forward under brakes and turns to look through the corner */
+function headStep(dt) {
+  if (!(dt > 0)) return; dt = Math.min(dt, .05); const acc = clamp((P.v - head.v) / dt, -12, 9); head.v = P.v; head.a = damp(head.a, acc, 9, dt);
+  const amt = [1, 1, .5][store.cam], road = P.shake + Math.min(1, P.v / 30) * .35, n = (a, f) => (noise(clock * f, a) - .5), q = [['x', clamp(-P.k * P.v * P.v * .0045, -.05, .05) * amt + n(21, 5) * .010 * road], ['y', -Math.abs(head.a) * .0014 + n(22, 11) * .026 * road + Math.sin(clock * 1.7) * .0022], ['z', clamp(head.a * .0065, -.075, .05) * amt]];
+  for (const [k, to] of q) { const v = 'v' + k; for (let i = 0; i < 2; i++) { head[v] += ((to - head[k]) * 170 - head[v] * 17) * dt / 2; head[k] += head[v] * dt / 2; } }
+  head.yaw = damp(head.yaw, clamp(P.k * 9 + P.st * .22, -.34, .34) * amt, 4.2, dt); head.roll = damp(head.roll, P.lean * .30, 7, dt);
+}
 /* camera path in bike space for the ride-start swoop: [x,y,z, lookx,looky,lookz] */
 const SWOOP = [[2.1, 1.55, 2.6, 0, .62, -.1], [1.55, 1.95, 1.9, -.1, .7, -.7], [.75, 2.0, 1.15, -.1, .8, -1.1], [.12, 1.75, .72, 0, .85, -1.3]];
 function spl(a, t) { const n = a.length - 1, x = clamp(t, 0, 1) * n, i = Math.min(n - 1, Math.floor(x)), f = x - i, p = q => a[clamp(q, 0, n)]; return a[0].map((_, c) => { const A = p(i - 1)[c], B = p(i)[c], C = p(i + 1)[c], D = p(i + 2)[c]; return .5 * (2 * B + (C - A) * f + (2 * A - 5 * B + 4 * C - D) * f * f + (3 * B - A - 3 * C + D) * f * f * f); }); }
+function introEnd() { const E = W < H ? EYES[2] : EYES[store.cam === 2 ? 2 : 0], z = E[2] + eyeBack(), a = pitchNow(); return [E[0], E[1], z, 0, E[1] + Math.sin(a) * 3, z - Math.cos(a) * 3]; }
 function look(from, to, roll) { camera.position.copy(from); M.lookAt(from, to, UP); camera.quaternion.setFromRotationMatrix(M); if (roll) camera.rotateZ(roll); }
 function garageEye() { const y = cam.yaw + Math.sin(clock * .12) * .06, r = W / H < 1 ? 7 : 3.35; return [Math.sin(y) * r, (W / H < 1 ? 1.12 : .84) + cam.orbit, Math.cos(y) * r, 0, .64, 0]; }
 function cameras(dt) {
@@ -80,12 +90,13 @@ function cameras(dt) {
     if (!$('menu').hidden) { if (portrait) camera.setViewOffset(W, H, 0, H * .10, W, H); else camera.setViewOffset(W, H, -$('panel').offsetWidth / 2, 0, W, H); }
     cam.pos.copy(camera.position);
   } else if (state === 'intro') {
-    const t = cam.intro, path = [garageEye(), ...SWOOP, [EYE[0], EYE[1], EYE[2] + eyeBack(), 0, EYE[1] + Math.sin(pitchNow()) * 3, EYE[2] + eyeBack() - Math.cos(pitchNow()) * 3]], c = spl(path, t * t * (3 - 2 * t));
+    const t = cam.intro, path = [garageEye(), ...SWOOP, introEnd()], c = spl(path, t * t * (3 - 2 * t));
     v1.set(c[0], c[1], c[2]).applyMatrix4(b.matrixWorld); look(v1, v2.set(c[3], c[4], c[5]).applyMatrix4(b.matrixWorld)); fov = lerp(38, fpFov(portrait), sstep(.1, 1, t));
-  } else if (store.cam === 0 && !P.crash) {
-    fov = fpFov(portrait) + Math.min(9, P.v * .22); const L = P.lean, sh = P.shake, n = (a, f) => (noise(clock * f, a) - .5) * sh;
-    v1.set(Math.sin(L) * 1.25 + n(1, 9) * .012, EYE[1] - (1 - Math.cos(L)) * 1.1 + n(2, 13) * .022 - Math.max(0, P.pitch) * .5, EYE[2] + eyeBack() - P.pitch * .8).applyMatrix4(b.matrixWorld); camera.position.copy(v1); camera.quaternion.copy(b.quaternion);
-    camera.rotateY(-clamp(P.k * 5.5, -.22, .22) - P.st * .18); camera.rotateX(pitchNow() - P.pitch * .35 + n(3, 11) * .006); camera.rotateZ(-L * .42 + n(4, 8) * .006);
+  } else if (store.cam !== 1 && !P.crash) {
+    headStep(state === 'pause' ? 0 : dt); const E = portrait ? EYES[2] : EYES[store.cam], lean = P.lean, sh = P.shake, n = (a, f) => (noise(clock * f, a) - .5) * sh;
+    fov = fpFov(portrait) + Math.min(9, P.v * .22);
+    v1.set(E[0] + Math.sin(lean) * E[1] * .87 + head.x, E[1] - (1 - Math.cos(lean)) * 1.1 + head.y - Math.max(0, P.pitch) * .4, E[2] + eyeBack() + head.z - P.pitch * .5).applyMatrix4(b.matrixWorld); camera.position.copy(v1); camera.quaternion.copy(b.quaternion);
+    camera.rotateY(-head.yaw); camera.rotateX((portrait ? pitchNow() : E[3]) + clamp(head.a * .0045, -.045, .03) - P.pitch * .3 + n(3, 11) * .006); camera.rotateZ(-lean * .72 + head.roll + n(4, 8) * .008);
   } else {
     fov = portrait ? 68 : 56; bike.blob.visible = !P.fall; const psi = world.road.th(P.s) + P.phi * .6, hx = Math.sin(psi), hz = -Math.cos(psi), back = 3.9 + P.v * .025; world.road.at(P.s - back, clamp(P.u - Math.sin(P.phi) * back * .5, -5.4, 5), pt); v1.set(pt.x, Math.max(world.road.y(P.s - back) + 1.3, world.road.y(P.s) + 1.95), pt.z);
     for (const c of traffic.list) if (Math.abs(P.s - back - c.s) < c.len / 2 + 1.6 && Math.abs(clamp(P.u, -5.4, 5) - c.u) < c.wid / 2 + 1) v1.y = world.road.y(P.s) + 5.2; // rise over anything close behind
@@ -95,9 +106,9 @@ function cameras(dt) {
   if (Math.abs(camera.fov - fov) > .01) { camera.fov = fov; } camera.updateProjectionMatrix();
 }
 const eyeBack = () => W < H ? .2 : 0; // upright phones: sit further back so both mirrors and hands fit
-const pitchNow = () => W < H ? -.09 : PITCH; // look further up the road on upright phones, so the tank does not fill the screen
-const fpFov = portrait => portrait ? 84 : clamp(58 + (1.9 - W / H) * 8, 54, 66);
-const firstPerson = () => (state === 'ride' || state === 'pause') && store.cam === 0 && !P.crash;
+const pitchNow = () => W < H ? -.09 : EYES[store.cam === 2 ? 2 : 0][3]; // look further up the road on upright phones, so the tank does not fill the screen
+const fpFov = portrait => portrait ? 84 : clamp((store.cam === 2 ? 58 : 66) + (1.9 - W / H) * 8, store.cam === 2 ? 54 : 61, 74);
+const firstPerson = () => (state === 'ride' || state === 'pause') && store.cam !== 1 && !P.crash;
 
 /* dust from the back wheel and from traffic */
 function makeDust() {
@@ -120,8 +131,10 @@ function labels() {
   $('rNum').textContent = `Route ${store.route + 1} of ${ROUTES.length}`; $('rName').textContent = r.name; $('rPlace').textContent = r.place; set('traffic', TRAF[store.traffic][1]); $('time').textContent = TIMEN[store.time]; set('ride', RIDES[store.ride]); set('bike', BIKES[store.bike].name); set('paint', PAINTS[store.paint][0]); $('dot').style.background = PAINTS[store.paint][1];
   $('resume').hidden = !sv; if (sv) set('resume', `Resume ${ROUTES[sv.route].name}, ${roundKm(sv.dist)}`); set('assist', ASSIST[store.assist]); set('qual', QUAL[store.qual]); set('units', store.mph ? 'Miles per hour' : 'Kilometres per hour'); $('vol').value = store.vol; $('sens').value = store.sens; $('unit').textContent = store.mph ? 'mph' : 'km/h';
 }
-const AHEAD = () => store.qual === 2 ? 7 : 10;
-function loadRoute(s) { traffic.clear(); world.setRoute(ROUTES[store.route]); sky.set(world.route, TIME[store.time], renderer); envLevels(); P.s = s; stand(); world.update(P.s, 0, 99, AHEAD()); dust.m.material.uniforms.c.value.setRGB(...world.route.ground).multiplyScalar(TIME[store.time] === 'night' ? .06 : .8); for (let i = 0; i < dust.N; i++) dust.a[i] = 0; }
+const AHEAD = () => L.ahead;
+/* without the final pass, the day colours are graded inside the tone curve instead */
+function toneFor() { renderer.toneMapping = !L.post && store.time === 0 ? THREE.CustomToneMapping : THREE.ACESFilmicToneMapping; }
+function loadRoute(s) { toneFor(); traffic.clear(); world.setRoute(ROUTES[store.route]); sky.set(world.route, TIME[store.time], renderer); envLevels(); P.s = s; stand(); world.update(P.s, 0, 99, AHEAD()); dust.m.material.uniforms.c.value.setRGB(...world.route.ground).multiplyScalar(TIME[store.time] === 'night' ? .06 : .8); for (let i = 0; i < dust.N; i++) dust.a[i] = 0; }
 function envLevels() { const e = sky.envI; world.mat.envMapIntensity = world.rockMat.envMapIntensity = e * .55; world.geo.treeMat.envMapIntensity = e * .5; world.waterMat.envMapIntensity = e; for (const m of [world.geo.postMat, world.geo.wallMat, world.geo.scrubMat]) m.envMapIntensity = e * .6; }
 const spot = () => 240 + Math.floor(Math.random() * 7000);
 /* a good place to park: fairly straight and level */
@@ -137,7 +150,7 @@ function begin(resume) {
   traffic.mode = TRAF[store.traffic][0]; traffic.timer = 1.5; run.t = 55; run.next = P.s + 700; world.setGate(store.ride ? run.next : null);
   state = 'intro'; cam.intro = 0; $('menu').hidden = $('unhide').hidden = true; $('skip').hidden = false; $('skip').focus({ preventScroll: true }); cam.shown = false;
 }
-function ride() { state = 'ride'; $('skip').hidden = true; $('hud').hidden = false; $('goal').hidden = !store.ride; $('bLamp').setAttribute('aria-pressed', run.lamp); bike.show(store.cam ? 'chase' : 'fp'); release(); if (document.activeElement) document.activeElement.blur(); hud(); if (P.base + P.dist < 1) toast(matchMedia('(pointer:coarse)').matches ? 'Slide gas up to pull away' : 'Hold ↑ to pull away', 3500); }
+function ride() { state = 'ride'; $('skip').hidden = true; $('hud').hidden = false; $('goal').hidden = !store.ride; $('bLamp').setAttribute('aria-pressed', run.lamp); bike.show(store.cam === 1 ? 'chase' : 'fp'); release(); if (document.activeElement) document.activeElement.blur(); hud(); if (P.base + P.dist < 1) toast(matchMedia('(pointer:coarse)').matches ? 'Slide gas up to pull away' : 'Hold ↑ to pull away', 3500); }
 function pause() { if (state !== 'ride') return; state = 'pause'; release(); keep(); $('pInfo').textContent = `${ROUTES[store.route].name}, ${roundKm(P.base + P.dist)} ridden.`; $('paused').hidden = false; $('go').focus({ preventScroll: true }); }
 function unpause() { if (state !== 'pause') return; $('paused').hidden = true; state = 'ride'; last = 0; if (document.activeElement) document.activeElement.blur(); }
 let toastT = 0; function toast(t, ms) { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), ms || 1600); }
@@ -176,7 +189,7 @@ function keyInput(dt) { // keys ramp up, so taps stay gentle
   if (ptr.gas === undefined) input.tGas = to(input.tGas, keys.g ? 1 : 0, 1.5, 5); if (ptr.brake === undefined) input.tBrake = to(input.tBrake, keys.b ? 1 : 0, 2.4, 7); if (ptr.steer === undefined) input.tSteer = to(input.tSteer, (keys.r ? 1 : 0) - (keys.l ? 1 : 0), 2.4, 2.4);
   const g = navigator.getGamepads ? [...navigator.getGamepads()].find(x => x && x.mapping === 'standard') : null; if (g) { const x = g.axes[0], t = g.buttons[7].value, b = g.buttons[6].value; if (Math.abs(x) > .08) input.tSteer = x; if (t > .03) input.tGas = t; if (b > .03) input.tBrake = b; }
 }
-const horn = () => sound.tone([392, 494], .4, .12), lampT = () => { run.lamp = !run.lamp; $('bLamp').setAttribute('aria-pressed', run.lamp); }, swapCam = () => { store.cam ^= 1; cam.chase = null; bike.show(store.cam ? 'chase' : 'fp'); save(); };
+const horn = () => sound.tone([392, 494], .4, .12), lampT = () => { run.lamp = !run.lamp; $('bLamp').setAttribute('aria-pressed', run.lamp); }, swapCam = () => { store.cam = [2, 0, 1][store.cam]; /* rider's eye, seat, chase */ cam.chase = null; bike.show(store.cam === 1 ? 'chase' : 'fp'); save(); };
 const click = (id, f) => $(id).addEventListener('click', f), cyc = (k, n, d) => { store[k] = (store[k] + (d || 1) + n) % n; save(); labels(); };
 click('bHorn', horn); click('bLamp', lampT); click('bCam', swapCam); click('bPause', pause); click('go', unpause); click('pGar', garage); click('oGar', garage);
 click('start', () => begin(false)); if (matchMedia('(pointer:coarse)').matches) $('start').addEventListener('click', () => { const d = document.documentElement; try { const p = d.requestFullscreen && d.requestFullscreen(); if (p) p.then(() => screen.orientation.lock('landscape')).catch(() => { }); } catch (e) { } }); // where allowed: full screen, landscape
@@ -184,7 +197,7 @@ click('start', () => begin(false)); if (matchMedia('(pointer:coarse)').matches) 
 click('oGo', () => { $('over').hidden = true; if (state === 'done') { stand(); P.dist = P.base = 0; run.t = 55; run.n = 0; run.next = P.s + 700; world.setGate(run.next); } else stand(); cam.chase = null; ride(); });
 const busy = f => { $('flash').style.opacity = .85; setTimeout(() => { if (state === 'garage') f(); $('flash').style.opacity = 0; }, 40); };
 const route = d => { cyc('route', ROUTES.length, d); busy(() => { loadRoute(300); const s = vista(); loadAt(s); }); }; function loadAt(s) { P.s = s; stand(); world.update(P.s, 0, 99, AHEAD()); }
-click('rPrev', () => route(-1)); click('rNext', () => route(1)); click('traffic', () => cyc('traffic', 3)); click('newStart', () => busy(() => loadAt(vista()))); click('time', () => { cyc('time', 3); busy(() => { sky.set(world.route, TIME[store.time], renderer); envLevels(); dust.m.material.uniforms.c.value.setRGB(...world.route.ground).multiplyScalar(store.time === 2 ? .06 : .8); }); });
+click('rPrev', () => route(-1)); click('rNext', () => route(1)); click('traffic', () => cyc('traffic', 3)); click('newStart', () => busy(() => loadAt(vista()))); click('time', () => { cyc('time', 3); busy(() => { toneFor(); sky.set(world.route, TIME[store.time], renderer); envLevels(); dust.m.material.uniforms.c.value.setRGB(...world.route.ground).multiplyScalar(store.time === 2 ? .06 : .8); }); });
 click('ride', () => cyc('ride', 2)); click('bike', () => { cyc('bike', BIKES.length); newBike(); bike.show('garage'); }); click('paint', () => { cyc('paint', PAINTS.length); bike.setPaint(store.paint); });
 click('hide', () => { $('menu').hidden = true; $('unhide').hidden = false; }); click('unhide', () => { $('menu').hidden = false; $('unhide').hidden = true; });
 click('setBtn', () => { labels(); $('settings').hidden = false; }); click('pSet', () => { labels(); $('settings').hidden = false; }); click('setDone', () => { $('settings').hidden = true; if (state === 'pause') $('go').focus(); }); click('assist', () => cyc('assist', 3)); click('units', () => cyc('mph', 2)); click('qual', () => { cyc('qual', 3); quality(); });
@@ -193,7 +206,16 @@ $('view').addEventListener('pointerdown', e => { if (state === 'garage') cam.dra
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); }); addEventListener('pagehide', () => { if (state === 'ride' || state === 'pause') keep(); }); addEventListener('blur', () => { for (const k in keys) delete keys[k]; }); addEventListener('contextmenu', e => e.preventDefault());
 
 /* ---------- drawing ---------- */
-function quality() { const cap = Math.min(devicePixelRatio || 1, store.qual === 1 ? 2 : store.qual === 2 ? 1 : 1.6); pr = cap; slow = 0; renderer.setPixelRatio(pr); renderer.setSize(W, H, false); const sh = store.qual === 2 ? 1024 : 2048; if (sky.sun.shadow.mapSize.x !== sh) { sky.sun.shadow.mapSize.set(sh, sh); if (sky.sun.shadow.map) { sky.sun.shadow.map.dispose(); sky.sun.shadow.map = null; } } }
+/* Levels: 0 computer, 1 strong phone, 2 normal phone, 3 weak phone. Auto starts phones at 2 and steps down by itself when frames are slow. */
+const TIERS = [
+  { pr: 1.6, post: 4, shadow: 2048, every: 1, mirror: 2, detail: 1, ahead: 10 }, { pr: 1.35, post: 2, shadow: 1024, every: 1, mirror: 3, detail: .6, ahead: 7, simple: true },
+  { pr: 1.25, post: 0, shadow: 1024, every: 2, mirror: 4, detail: .42, ahead: 7, simple: true }, { pr: 1, post: 0, shadow: 512, every: 3, mirror: 8, detail: .28, ahead: 7, simple: true }];
+const phone = matchMedia('(pointer:coarse)').matches; let tier = 0, L = TIERS[0];
+function quality(keep) {
+  if (!keep) tier = store.qual === 1 ? (phone ? 1 : 0) : store.qual === 2 ? 3 : phone ? Math.max(2, store.level || 2) : 0;
+  L = TIERS[tier]; const cap = Math.min(devicePixelRatio || 1, store.qual === 1 ? 2 : L.pr); pr = keep ? Math.min(pr, cap) : cap; slow = 0; renderer.setPixelRatio(pr); renderer.setSize(W, H, false);
+  post.samples = L.post; if (post.rt) { post.rt.depthTexture.dispose(); post.rt.dispose(); post.rt = null; } post.cut(); world.setDetail(!!L.simple, L.detail); mirrorRT.setSize(L.simple ? 256 : 512, L.simple ? 112 : 224);
+  renderer.shadowMap.type = L.simple ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; toneFor(); const sh = L.shadow; if (sky.sun.shadow.mapSize.x !== sh) { sky.sun.shadow.mapSize.set(sh, sh); if (sky.sun.shadow.map) { sky.sun.shadow.map.dispose(); sky.sun.shadow.map = null; } } }
 let turned = false; // true while an upright phone shows the game sideways
 function layout() {
   const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), c = document.body.classList, st = document.documentElement.style;
@@ -205,9 +227,9 @@ const px = v => turned ? v.clientY : v.clientX, py = v => turned ? innerWidth - 
 function box(e) { const r = e.getBoundingClientRect(); return turned ? { left: r.top, bottom: innerWidth - r.left, width: r.height, height: r.width } : r; }
 function resize() { layout(); camera.aspect = W / H; renderer.setPixelRatio(pr); renderer.setSize(W, H, false); }
 function mirrors() { // one rear view shared by both mirrors, every other frame
-  if (!(firstPerson() || state === 'intro' || state === 'garage') || frame % (store.qual === 2 ? 4 : 2)) return;
+  if (!(firstPerson() || state === 'intro' || state === 'garage') || frame % L.mirror) return; const hid = []; if (L.simple) for (const n in world.slots) if (n !== 'tree') for (const m of world.slots[n].mesh) if (m.visible) { m.visible = false; hid.push(m); }
   const b = bike.root, vis = b.visible, sa = renderer.shadowMap.autoUpdate; b.visible = false; renderer.shadowMap.autoUpdate = false; mirrorCam.position.set(0, 1.35, .6).applyMatrix4(b.matrixWorld); mirrorCam.quaternion.copy(b.quaternion); mirrorCam.rotateY(Math.PI); mirrorCam.rotateX(-.03);
-  sky.dome.position.copy(mirrorCam.position); renderer.setRenderTarget(mirrorRT); renderer.render(scene, mirrorCam); renderer.setRenderTarget(null); sky.dome.position.copy(camera.position); b.visible = vis; renderer.shadowMap.autoUpdate = sa;
+  sky.dome.position.copy(mirrorCam.position); renderer.setRenderTarget(mirrorRT); renderer.render(scene, mirrorCam); renderer.setRenderTarget(null); sky.dome.position.copy(camera.position); b.visible = vis; renderer.shadowMap.autoUpdate = sa; for (const m of hid) m.visible = true;
 }
 const near = { near: 0, pan: 0, heavy: false };
 function nearest() { // closest vehicle, for the sound of traffic going by
@@ -226,15 +248,19 @@ function step(dt) { // one simulation frame
 let lastDt = 1 / 60;
 function draw() { // Low graphics skips the final pass
   renderer.info.autoReset = false; renderer.info.reset(); // count every pass of the frame
-  mirrors(); if (store.qual === 2) renderer.render(scene, camera);
+  mirrors(); renderer.shadowMap.autoUpdate = L.every === 1; if (L.every > 1 && frame % L.every === 0) renderer.shadowMap.needsUpdate = true;
+  if (!L.post) renderer.render(scene, camera);
   else { const mode = state + store.cam; if (mode !== draw.mode) { draw.mode = mode; post.cut(); } post.render(renderer, scene, camera, { dt: lastDt, blur: state === 'ride' ? .75 : 0, chase: store.cam === 1, time: store.time }); }
   frame++;
 }
 let last = 0, manual = false;
-function loop(t) { requestAnimationFrame(loop); if (manual) return; const dt = last ? Math.min(.066, (t - last) / 1000) : 1 / 60, raw = t - last; last = t; if (dt <= 0) return; step(dt); draw(); if (store.qual === 0 && frame > 60 && raw < 400) { slow = damp(slow, raw > 25 ? 1 : raw < 18 ? -.2 : .2, .6, dt); if (slow > .7 && pr > .7) { pr = Math.max(.7, pr * .85); slow = 0; resize(); } } }
+function loop(t) { requestAnimationFrame(loop); if (manual || (last && t - last < 10)) return; const dt = last ? Math.min(.066, (t - last) / 1000) : 1 / 60, raw = t - last; last = t; if (dt <= 0) return; step(dt); draw(); if (store.qual === 0 && frame > 60 && raw < 400) { slow = damp(slow, raw > 25 ? 1 : raw < 18 ? -.2 : .2, .6, dt); if (slow > .7) { slow = 0; if (tier < 3) { tier++; if (phone) { store.level = tier; save(); } quality(true); } else if (pr > .62) { pr = Math.max(.62, pr * .85); resize(); } } } }
 
 /* ---------- start-up ---------- */
 const tick = () => new Promise(r => setTimeout(r, 20)), bar = (n, t) => { $('load').querySelector('i').style.width = n + '%'; $('loadT').textContent = t; };
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', `vec3 CustomToneMapping( vec3 color ) {
+  float g=dot(color,vec3(.25,.62,.13)),b=smoothstep(.0,.35,(max(color.b,color.g)-color.r)/max(g,.02));color=mix(vec3(g),color,mix(.76,.62,b))*vec3(.95,.915,.86);
+  color=mix(color,color*color*1.55/(color+.32),.24);return ACESFilmicToneMapping(color);}`);
 async function boot() {
   layout();
   try { await Promise.race([document.fonts.load('700 40px "Barlow Condensed"'), new Promise(r => setTimeout(r, 1800))]); } catch (e) { }
@@ -243,7 +269,7 @@ async function boot() {
   world = new World(scene, tex); sky = new Sky(scene, renderer); mirrorRT = new THREE.WebGLRenderTarget(512, 224, { type: THREE.HalfFloatType }); mirrorCam = new THREE.PerspectiveCamera(34, 512 / 224, .5, 4000); mirrorMat = new THREE.MeshBasicMaterial({ map: mirrorRT.texture, color: 0xdfe6ee }); makeDust();
   post = new Post(); traffic = new Traffic(scene, world); traffic.onNear = () => toast('Close pass'); traffic.onHonk = (d, k) => sound.tone(k === 'car' ? [440, 554] : [233, 277, 349], .5, .05 * (1 - d / 60) + .02);
   newBike(); quality(); resize(); addEventListener('resize', resize); loadRoute(300); const s = vista(); P.s = s; bar(80, 'Rolling out the bike'); await tick(); loadAt(s); garage(); step(1 / 60); renderer.compile(scene, camera); draw(); $('load').hidden = true; requestAnimationFrame(loop);
-  window.highline = { P, input, run, store, cam, traffic, world, get bike() { return bike; }, get state() { return state; }, renderer, camera, scene, sky, step, draw, begin, ride, garage, loadAt, loadRoute, labels, manual(v) { manual = v; last = 0; } }; // for testing from the console
+  window.highline = { EYES, get tier() { return tier; }, P, input, run, store, cam, traffic, world, get bike() { return bike; }, get state() { return state; }, renderer, camera, scene, sky, step, draw, begin, ride, garage, loadAt, loadRoute, labels, manual(v) { manual = v; last = 0; } }; // for testing from the console
 }
 boot().catch(e => { console.error(e); $('loadT').textContent = /WebGL/i.test(e.message) ? 'This browser has 3D graphics turned off. Try another browser.' : 'The game could not start: ' + e.message; });
 }

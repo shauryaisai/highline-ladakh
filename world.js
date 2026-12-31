@@ -154,6 +154,41 @@ const GROUND_MAP = `
   }else gw=0.;
   diffuseColor.rgb=mix(gc,rc,gw);gN=mix(gn,rn,gw);
   gFace=normalize(mix(vNormal,gFace,vAw.x*mix(.72,.18,smoothstep(30.,160.,dist))));`;
+/* Phones: the same look from about a third of the texture reads. */
+const GROUND_MAP_LITE = `
+  #define TL(t,k,o) texture2D(t,gU*(k)+(o))
+  gU=vMapUv;
+  if(vAw.w>8.){vec2 gX=dFdx(vMapUv),gY=dFdy(vMapUv);float ux=dFdx(vU),uy=dFdy(vU);vec3 n=abs(cross(vec3(gX,ux),vec3(gY,uy)));if(n.y>n.z*1.2&&n.y>n.x)gU.y=vU;else if(n.x>n.z*1.2)gU.x=vU;}
+  float dist=length(vViewPosition),uu=vMapUv.y*${TILE}.;gRough=.95;
+  gFace=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));float up=upness(normalize(mix(gFace,vNormal,.6)));
+  vec4 nB=texture2D(uNz,vMapUv*.7+.31);
+  float rockW=vAw.x*(1.-.55*smoothstep(.72,.92,up)),gw=1.;vec3 gc=vec3(0.),gn=vec3(0.,0.,1.),rc=vec3(0.),rn=vec3(0.,0.,1.);
+  if(rockW<.62){
+    float a=abs(uu+vAw.w),onRoad=1.-smoothstep(4.3,5.6,abs(uu)),r1=exp(-(a-1.45)*(a-1.45)*5.),r2=exp(-(a-2.95)*(a-2.95)*6.)*.8;
+    float worn=onRoad*clamp(.7+(nB.a-.35)*1.3,.35,1.15),tr=max(r1,r2)*worn,rut=(-10.*(a-1.45)*r1-12.*(a-2.95)*r2)*sign(uu+vAw.w)*worn*(1.-uPave);
+    float gR=uPave*(1.-smoothstep(4.0,4.35,abs(uu)+nB.r*1.1-.55)),pk=mix(smoothstep(.3,.72,tr*.75+onRoad*.34+(nB.r-.5)*.75),gR,uPave);
+    if(pk<.98){gc=TL(uG,2.,0.).rgb*tG*(.78+.62*nB.a);}
+    if(pk>.02){vec3 p1=TL(uP,2.5,0.).rgb*tP;float l=dot(p1,vec3(.33));
+      vec3 packed=mix(p1,vec3(l)*vec3(1.13,1.,.84),.25*(1.-uPave))*(.95+.34*tr*(1.-uPave));
+      if(uPave>.5){packed*=1.-.16*tr+.3*(nB.g-.5);packed=mix(packed,tG*.09,smoothstep(3.0,4.3,abs(uu)+nB.g*1.2-.6)*.55);gRough=.86-.12*tr;
+        float ln=smoothstep(.075,.055,abs(uu))*step(fract(vMapUv.x*.6),.42);ln=max(ln,smoothstep(.065,.045,abs(abs(uu)-3.72)));packed=mix(packed,vec3(.60,.59,.55),ln*smoothstep(.32,.6,nB.b+.2)*.85);
+      }else packed*=.90+.2*nB.b;
+      gc=mix(gc,packed,pk);}
+    if(dist<45.)gn=TL(uGN,2.,0.).xyz*2.-1.;gn.xy*=1.-.45*gR;
+    gn.y+=rut*.15;gc*=1.-.13*abs(rut);
+    float cv=max(vAw.y,uSlope.x*smoothstep(uSlope.y,uSlope.z,up)*step(5.,abs(uu)))*(1.-gR);cv=smoothstep(.32,.68,cv+(nB.g-.5)*.7*step(.02,cv));
+    if(cv>.01)gc=mix(gc,coverTone(TL(uC,2.,0.).rgb*tC)*1.05,cv);
+    if(uSand>.5){float sd=smoothstep(.46,.72,(abs(uu)-2.5)*.17+.31+(nB.g-.5)*.62)*gR;gc=mix(gc,tC*TL(uC,2.,0.).rgb,sd*.92);gRough=mix(gRough,.97,sd);}
+  }
+  if(rockW>.38){
+    float hill=step(vMapUv.y,-40.),far=max(smoothstep(30.,140.,dist),hill),ka=mix(mix(.9,.4,hill),.3,step(.5,far)*(1.-hill));
+    rc=TL(map,ka,0.).rgb*tA*1.12;if(dist<120.)rn=TL(normalMap,ka,0.).xyz*2.-1.;
+    rc=mix(dot(rc,vec3(.3,.5,.2))*tR,rc,uSat);rn.xy*=1.35;
+    float cv=uSlope.x*smoothstep(uSlope.y,uSlope.z,up+vAw.y+(nB.g-.5)*.7-(rc.g/max(.05,tR.g*.25)-1.)*.10);if(cv>.01)rc=mix(rc,coverTone(TL(uC,1.,0.).rgb*tC)*(.78+.4*nB.b),cv);
+    gw=smoothstep(.38,.62,rockW);
+  }else gw=0.;
+  diffuseColor.rgb=mix(gc,rc,gw);gN=mix(gn,rn,gw);
+  gFace=normalize(mix(vNormal,gFace,vAw.x*mix(.72,.18,smoothstep(30.,160.,dist))));`;
 /* the triangle's own normal is mixed in on rock so ledges and joints stay crisp */
 const FACE_NORMAL = '#include <normal_fragment_begin>\nnormal=normalize(gFace);tbn=getTangentFrame(-vViewPosition,normal,gU);';
 const APPLY_NORMAL = 'gN.xy*=normalScale;normal=normalize(tbn*gN);';
@@ -187,7 +222,7 @@ class World {
     this.mat.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, this.uni);
       sh.vertexShader = 'attribute vec4 aw;attribute float au;varying vec4 vAw;varying float vU;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAw=aw;vU=au;');
-      sh.fragmentShader = GROUND_HEAD + sh.fragmentShader.replace('#include <map_fragment>', GROUND_MAP)
+      sh.fragmentShader = GROUND_HEAD + sh.fragmentShader.replace('#include <map_fragment>', this.simple ? GROUND_MAP_LITE : GROUND_MAP)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gRough;')
         .replace('#include <normal_fragment_begin>', FACE_NORMAL).replace('#include <normal_fragment_maps>', APPLY_NORMAL);
     };
@@ -212,6 +247,7 @@ class World {
           {float t=uT*.05;vec3 n1=texture2D(normalMap,vNormalMapUv*vec2(4.,2.)+vec2(0.,t*3.)).xyz*2.-1.,n2=texture2D(normalMap,vNormalMapUv*vec2(9.,5.)+vec2(.4,t*8.)).xyz*2.-1.;
           float k=.62*gCalm/(1.+length(vViewPosition)*.010);normal=normalize(tbn*vec3((n1.xy+n2.xy*.7)*k,1.));}`);
     };
+    this.mat.customProgramCacheKey = () => 'ground' + (this.simple ? 1 : 0); this.simple = false; this.detail = 1;
     this.geo = this.propGeometry(); this.kits();
     this.gateMade();
   }
@@ -414,6 +450,8 @@ class World {
   }
   slot(name) { if (!this.slots[name]) { const k = this.kind(name); k.mesh = k.tiers.map((t, i) => this.instanced(t[0], k.mat, 64, !i)); k.n = k.tiers.map(() => 0); this.slots[name] = k; } return this.slots[name]; }
   instanced(g, mat, cap, near) { const m = new THREE.InstancedMesh(g, mat, cap); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.frustumCulled = false; m.castShadow = near; m.receiveShadow = near; m.count = 0; m.visible = false; this.scene.add(m); return m; }
+  /* 1 = full scenery; lower = simpler shapes sooner and fewer small stones, for phones */
+  setDetail(simple, detail) { if (simple !== this.simple) { this.simple = simple; this.mat.needsUpdate = true; } if (detail !== this.detail) { this.detail = detail; this.dirty = true; } }
   fillSlots(s) {
     const here = Math.floor(s / CH), at = this.chunks.get(here) || this.chunks.values().next().value; if (!at) return;
     const ox = at.position.x, oz = at.position.z, me = this.road.at(s + 6, -1, this._me || (this._me = { x: 0, z: 0 })), th = this.road.th(s), fx = Math.sin(th), fz = -Math.cos(th); this.filled = s;
@@ -421,7 +459,7 @@ class World {
     for (const name in this.slots) {
       const K = this.slots[name], T = K.tiers, n = K.n;
       // tier of one prop, or -1 when it is too small to see or well behind the rider (the mirrors still get the first 45 m)
-      const tier = (a, i, dx, dz) => { const x = a[i + 12] + dx, z = a[i + 14] + dz, d = Math.hypot(x, z); if (d > K.seen[0] + K.seen[1] * Math.hypot(a[i], a[i + 1], a[i + 2]) || (d > 45 && x * fx + z * fz < -d * .25)) return -1; let t = 0; while (d > T[t][1]) t++; return t; };
+      const tier = (a, i, dx, dz) => { const x = a[i + 12] + dx, z = a[i + 14] + dz, d0 = Math.hypot(x, z), d = d0 / this.detail; if (d > K.seen[0] + K.seen[1] * Math.hypot(a[i], a[i + 1], a[i + 2]) || (d0 > 45 * this.detail && x * fx + z * fz < -d0 * .25)) return -1; let t = 0; while (d > T[t][1]) t++; return t; };
       n.fill(0); for (const c of this.chunks.values()) { const a = c.userData.items[name]; if (a) for (let i = 0; i < a.length; i += 19) { const t = tier(a, i, c.position.x - me.x, c.position.z - me.z); if (t >= 0) n[t]++; } }
       for (let i = 0; i < T.length; i++) if (n[i] > K.mesh[i].instanceMatrix.count) { const o = K.mesh[i]; this.scene.remove(o); o.dispose(); K.mesh[i] = this.instanced(o.geometry, o.material, Math.ceil(n[i] * 1.4), !i); }
       n.fill(0);
@@ -432,7 +470,7 @@ class World {
       K.mesh.forEach((m, i) => { m.count = n[i]; m.visible = n[i] > 0; m.position.set(ox, 0, oz); if (n[i]) m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; });
     }
     // distant chunks draw a thinned triangle list over the same vertices
-    const I = this.triangles(); for (const [k, c] of this.chunks) { const g = c.children[0].geometry, far = k > here + 3 || k < here - 1, want = far ? I.lite : I.inner; if (g.index.array !== want) c.children[0].geometry = this.withIndex(g, want); }
+    const I = this.triangles(); for (const [k, c] of this.chunks) { const g = c.children[0].geometry, far = k > here + (this.simple ? 1 : 3) || k < here - 1, want = far ? I.lite : I.inner; if (g.index.array !== want) c.children[0].geometry = this.withIndex(g, want); }
   }
   /* same vertex buffers, other triangle list */
   withIndex(g, list) { const h = new THREE.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]); h.setIndex(new THREE.BufferAttribute(list, 1)); h.boundingSphere = g.boundingSphere; g.attributes = {}; g.dispose(); return h; } // dispose frees only the old index
