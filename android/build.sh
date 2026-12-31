@@ -10,7 +10,7 @@ cp -r "$ROOT"/{index.html,fonts.css,manifest.json,icon.png,assets,fonts} "$ROOT"
 javac -nowarn -source 8 -target 8 -bootclasspath "$JAR" -d "$OUT/classes" src/in/highline/ladakh/*.java
 (cd "$OUT" && dalvik-exchange --dex --min-sdk-version=26 --output=classes.dex classes)
 aapt package -f -M AndroidManifest.xml -S res -A "$OUT/assets" -I "$JAR" -F "$OUT/raw.apk" -0 arsc -0 webp -0 woff2 \
-  --min-sdk-version 26 --target-sdk-version 35 --version-code "${VERSION_CODE:-3}" --version-name "${VERSION_NAME:-1.2}"
+  --min-sdk-version 26 --target-sdk-version 35 --version-code "${VERSION_CODE:-4}" --version-name "${VERSION_NAME:-1.3}"
 (cd "$OUT" && aapt add raw.apk classes.dex >/dev/null)
 zipalign -f 4 "$OUT/raw.apk" "$OUT/aligned.apk"
 apksigner sign --ks "$KEYSTORE" --ks-pass env:KEYPASS --min-sdk-version 26 --out "$ROOT/Highline-Ladakh.apk" "$OUT/aligned.apk"

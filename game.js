@@ -150,6 +150,8 @@ function begin(resume) {
 }
 function ride() { state = 'ride'; $('skip').hidden = true; $('hud').hidden = false; $('goal').hidden = !store.ride; $('bLamp').setAttribute('aria-pressed', run.lamp); bike.show(store.cam === 1 ? 'chase' : 'fp'); release(); if (document.activeElement) document.activeElement.blur(); hud(); if (P.base + P.dist < 1) toast(matchMedia('(pointer:coarse)').matches ? 'Slide gas up to pull away' : 'Hold ↑ to pull away', 3500); }
 function pause() { if (state !== 'ride') return; state = 'pause'; release(); keep(); $('pInfo').textContent = `${ROUTES[store.route].name}, ${roundKm(P.base + P.dist)} ridden.`; $('paused').hidden = false; $('go').focus({ preventScroll: true }); }
+/* one sheet at a time: settings take the place of the pause sheet, which returns when they close */
+function settings(open) { labels(); $('settings').hidden = !open; if (state === 'pause') $('paused').hidden = open; $(open ? 'setDone' : state === 'pause' ? 'go' : 'setBtn').focus({ preventScroll: true }); if (open) $('settings').scrollTop = $('settings').firstElementChild.scrollTop = 0; }
 function unpause() { if (state !== 'pause') return; $('paused').hidden = true; state = 'ride'; last = 0; if (document.activeElement) document.activeElement.blur(); }
 let toastT = 0; function toast(t, ms) { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), ms || 1600); }
 const hudOld = {}; const put = (id, v) => { if (hudOld[id] !== v) { hudOld[id] = v; $(id).textContent = v; } };
@@ -178,7 +180,7 @@ const MAP = { ArrowUp: 'g', KeyW: 'g', ArrowDown: 'b', KeyS: 'b', Space: 'b', Ar
 addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (state === 'ride' && MAP[e.code]) { keys[MAP[e.code]] = 1; e.preventDefault(); return; } if (e.repeat) return;
-  if (e.code === 'KeyP' || e.code === 'Escape') { if (!$('settings').hidden) $('settings').hidden = true; else if (state === 'ride') pause(); else if (state === 'pause') unpause(); }
+  if (e.code === 'KeyP' || e.code === 'Escape') { if (!$('settings').hidden) settings(false); else if (state === 'ride') pause(); else if (state === 'pause') unpause(); }
   else if (state === 'ride') { if (e.code === 'KeyC') swapCam(); if (e.code === 'KeyH') horn(); if (e.code === 'KeyL') lampT(); }
 });
 addEventListener('keyup', e => { if (MAP[e.code]) delete keys[MAP[e.code]]; });
@@ -198,7 +200,7 @@ const route = d => { cyc('route', ROUTES.length, d); busy(() => { loadRoute(300)
 click('rPrev', () => route(-1)); click('rNext', () => route(1)); click('traffic', () => cyc('traffic', 3)); click('newStart', () => busy(() => loadAt(vista()))); click('time', () => { cyc('time', 3); busy(() => { toneFor(); sky.set(world.route, TIME[store.time], renderer); envLevels(); dust.m.material.uniforms.c.value.setRGB(...world.route.ground).multiplyScalar(store.time === 2 ? .06 : .8); }); });
 click('ride', () => cyc('ride', 2)); click('bike', () => { cyc('bike', BIKES.length); newBike(); bike.show('garage'); }); click('paint', () => { cyc('paint', PAINTS.length); bike.setPaint(store.paint); });
 click('hide', () => { $('menu').hidden = true; $('unhide').hidden = false; }); click('unhide', () => { $('menu').hidden = false; $('unhide').hidden = true; });
-click('setBtn', () => { labels(); $('settings').hidden = false; }); click('pSet', () => { labels(); $('settings').hidden = false; }); click('setDone', () => { $('settings').hidden = true; if (state === 'pause') $('go').focus(); }); click('assist', () => cyc('assist', 3)); click('units', () => cyc('mph', 2)); click('qual', () => { cyc('qual', 3); quality(); });
+click('setBtn', () => settings(true)); click('pSet', () => settings(true)); click('setDone', () => settings(false)); click('assist', () => cyc('assist', 3)); click('units', () => cyc('mph', 2)); click('qual', () => { cyc('qual', 3); quality(); });
 for (const k of ['vol', 'sens']) $(k).addEventListener('input', () => { store[k] = +$(k).value; save(); });
 $('view').addEventListener('pointerdown', e => { if (state === 'garage') cam.drag = [px(e), py(e), cam.yaw, cam.orbit]; else if (state === 'intro') cam.intro = 1; }); addEventListener('pointermove', e => { if (cam.drag) { cam.yaw = cam.drag[2] - (px(e) - cam.drag[0]) * .007; cam.orbit = clamp(cam.drag[3] + (py(e) - cam.drag[1]) * .006, -.5, 1.6); } }); for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { cam.drag = null; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); }); addEventListener('pagehide', () => { if (state === 'ride' || state === 'pause') keep(); }); addEventListener('blur', () => { for (const k in keys) delete keys[k]; }); addEventListener('contextmenu', e => e.preventDefault());

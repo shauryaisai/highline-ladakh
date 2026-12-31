@@ -20,8 +20,8 @@ public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     /* Back: close settings, pause the ride, or go from the pause screen to the garage. 0 means leave the app. */
     private static final String BACK = "(function(){var h=window.highline;if(!h)return 0;var s=document.getElementById('settings');"
-        + "if(!s.hidden){s.hidden=true;return 1}if(h.state==='garage')return 0;"
-        + "if(h.state==='ride')dispatchEvent(new KeyboardEvent('keydown',{code:'Escape'}));else h.garage();return 1})()";
+        + "if(s.hidden&&h.state==='garage')return 0;"
+        + "if(!s.hidden||h.state==='ride')dispatchEvent(new KeyboardEvent('keydown',{code:'Escape'}));else h.garage();return 1})()";
     private WebView web;
 
     @Override protected void onCreate(Bundle state) {
