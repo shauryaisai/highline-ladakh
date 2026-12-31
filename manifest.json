@@ -1,0 +1,16 @@
+{
+ "name": "Highline Ladakh",
+ "short_name": "Highline Ladakh",
+ "start_url": "./",
+ "display": "fullscreen",
+ "orientation": "landscape",
+ "background_color": "#11151d",
+ "theme_color": "#11151d",
+ "icons": [
+  {
+   "src": "icon.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  }
+ ]
+}

@@ -1,0 +1,4 @@
+*.jks
+*.keystore
+password.txt
+*.idsig

@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Highline Ladakh</title>
+<meta name="description" content="Highline Ladakh is a 3D motorcycle riding game. The player picks a route, a café racer and a paint colour in a dark garage menu, then rides mountain roads in first person with progressive gas, brake and steering sliders, avoiding cliffs and two-way traffic. Similar to a bike simulator or endless rider.">
+<meta name="theme-color" content="#11151d">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="stylesheet" href="fonts.css">
+<style>
+:root{--vw:1vw;--vh:1vh;--ink:#f3f2ee;--dim:#a3a7b0;--line:rgba(255,255,255,.13);--panel:#14161d;--gold:#ffac3c;--sl:env(safe-area-inset-left,0px);--sr:env(safe-area-inset-right,0px);--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--cond:"Barlow Condensed","Arial Narrow",sans-serif}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:#14161d;overscroll-behavior:none}
+body{color-scheme:dark;color:var(--ink);font:500 16px/1.4 Barlow,"Segoe UI",sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+button{font:600 20px/1 var(--cond);color:inherit;background:none;border:0;padding:0;cursor:pointer;min-height:44px;touch-action:manipulation}
+button:focus-visible,input:focus-visible,[role=slider]:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+[hidden]{display:none!important}
+.gold{color:var(--gold)}small,.cap{font:500 14px/1.2 Barlow,sans-serif;color:var(--dim)}
+#menu{position:fixed;inset:0;pointer-events:none}
+#panel{pointer-events:auto;position:absolute;inset:0 auto 0 0;width:calc(clamp(270px,calc(31*var(--vw)),390px) + var(--sl));background:var(--panel);padding:clamp(14px,calc(4*var(--vh)),44px) 28px calc(14px + var(--sb)) calc(28px + var(--sl));display:flex;flex-direction:column;overflow-y:auto;touch-action:pan-y}
+#panel h1{font:700 clamp(42px,calc(11*var(--vh)),76px)/.95 var(--cond);margin:0 0 clamp(8px,calc(2.5*var(--vh)),22px)}
+.pick{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;border-block:1px solid var(--line);padding:clamp(4px,calc(1.6*var(--vh)),14px) 0;text-align:center}
+.pick b{display:block;font:700 26px/1.1 var(--cond)}
+#start{background:var(--gold);color:#17181c;border-radius:6px;display:flex;justify-content:space-between;align-items:center;font-size:25px;font-weight:700;padding:0 18px;min-height:clamp(50px,calc(13*var(--vh)),68px);margin:clamp(10px,calc(3*var(--vh)),24px) 0 clamp(4px,calc(1.6*var(--vh)),14px)}
+#start:hover{background:#ffbd62}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;border-top:1px solid var(--line);font:500 16px Barlow,sans-serif;text-align:left;min-height:clamp(44px,calc(10*var(--vh)),56px)}
+.row:first-of-type{border-top:0}.row b{font:600 18px var(--cond);color:var(--gold)}
+#top,#bot{position:absolute;right:0;left:calc(clamp(270px,calc(31*var(--vw)),390px) + var(--sl));display:flex;justify-content:space-between;pointer-events:none;padding-right:calc(24px + var(--sr))}
+#top{top:0;padding-top:calc(8px + var(--st));padding-left:30px;background:linear-gradient(#0d0f14b8,transparent);padding-bottom:26px}#top div{display:flex;gap:28px;align-items:center}#top button,#bot button{pointer-events:auto;text-shadow:0 1px 5px #000a}
+#bot{bottom:0;padding-left:30px;padding-bottom:calc(10px + var(--sb));padding-top:44px;background:linear-gradient(transparent,#0d0f14e6);gap:26px;align-items:flex-end}
+#bot button{text-align:left;font-size:23px;line-height:1.1;min-height:56px}#bot small,#top small{display:block;color:#d3d4d6}#dot{display:inline-block;width:18px;height:18px;border-radius:50%;border:2px solid #fff;margin-right:9px;vertical-align:-2px}
+#unhide{position:fixed;top:calc(8px + var(--st));left:calc(20px + var(--sl));text-shadow:0 1px 5px #000}
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 4px #000b}
+#hud button{pointer-events:auto}
+#read{position:absolute;top:calc(10px + var(--st));left:calc(22px + var(--sl));display:flex;align-items:baseline;gap:18px;font:600 22px/1 var(--cond);font-variant-numeric:tabular-nums}
+#spd{font:700 52px/1 var(--cond);display:inline-block;min-width:1.05em;text-align:right}#read small{color:#fff;margin-left:-12px}
+#btns{position:absolute;top:calc(8px + var(--st));right:calc(14px + var(--sr));display:flex;gap:8px}
+#btns button{width:46px;height:46px;border-radius:9px;background:#0f1117a8;display:grid;place-items:center}#btns svg{width:24px;height:24px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}#btns [aria-pressed=true]{background:#d23a32}
+#goal{position:absolute;top:calc(12px + var(--st));left:50%;transform:translateX(-50%);text-align:center;font:700 40px/1 var(--cond);font-variant-numeric:tabular-nums}#goal small{display:block;color:#fff;margin-top:3px}#goal.low{color:#ff6a55}
+#steer{pointer-events:auto;touch-action:none;position:absolute;left:calc(18px + var(--sl));bottom:calc(54px + var(--sb));width:clamp(200px,calc(27*var(--vw)),320px);height:62px;border-radius:14px;background:#0f1117b0}
+#steer::before{content:"";position:absolute;left:34px;right:34px;top:50%;height:2px;background:#ffffffb0;margin-top:-1px}
+#steer i{position:absolute;top:50%;width:11px;height:11px;border:solid #fff;border-width:2.5px 0 0 2.5px;margin-top:-6px;rotate:-45deg;left:16px}#steer i+i{left:auto;right:16px;rotate:135deg}
+#sfill{position:absolute;top:50%;height:4px;margin-top:-2px;background:var(--gold);left:50%;width:0}
+#knob{position:absolute;top:50%;left:50%;width:42px;height:42px;margin:-21px;border-radius:50%;border:3px solid #fff;background:#0f1117d0}
+.ped{pointer-events:auto;touch-action:none;position:absolute;bottom:calc(24px + var(--sb));width:66px;height:clamp(150px,calc(44*var(--vh)),220px);border-radius:13px;background:#0f1117a0;overflow:hidden}
+#gas{right:calc(18px + var(--sr))}#brake{right:calc(104px + var(--sr))}
+.ped::before{content:"";position:absolute;top:18px;left:50%;width:12px;height:12px;margin-left:-6px;border:solid var(--gold);border-width:3px 0 0 3px;rotate:45deg}
+.ped::after{content:"";position:absolute;left:26px;right:26px;top:26%;height:44%;background:repeating-linear-gradient(#ffffff70 0 2px,transparent 2px 33%)}
+.ped u{position:absolute;inset:auto 0 0;height:0;border-top:4px solid #fff;background:#e99a2fd0;opacity:0;z-index:1}#brake u{background:#d23a32d0}.ped span{position:absolute;bottom:11px;width:100%;text-align:center;font:600 17px/1 var(--cond);z-index:2}
+#toast{position:absolute;top:27%;left:50%;transform:translateX(-50%);font:700 28px/1.1 var(--cond);opacity:0;transition:opacity .25s;white-space:nowrap}#toast.on{opacity:1}
+#skip{position:fixed;right:calc(24px + var(--sr));bottom:calc(16px + var(--sb));font:600 18px var(--cond);text-shadow:0 1px 4px #000}
+.sheet{position:fixed;inset:0;background:#0b0c11b8;display:grid;place-items:center;padding:12px;overflow-y:auto;touch-action:pan-y}
+.sheet>div{width:min(460px,100%);background:var(--panel);border-radius:10px;padding:24px 28px}.sheet h2{font:700 40px/1 var(--cond);margin:0 0 6px}.sheet p{margin:0 0 16px;color:#cfd1d6}
+.sheet .main{display:block;width:100%;background:var(--gold);color:#17181c;border-radius:6px;min-height:54px;font-size:22px;font-weight:700;margin-top:6px}.sheet .alt{display:block;width:100%;min-height:46px;margin-top:6px;border:1px solid var(--line);border-radius:6px}
+input[type=range]{width:46%;height:44px;accent-color:var(--gold);touch-action:none}
+#load{position:fixed;inset:0;background:var(--panel);display:grid;place-content:center;text-align:center;gap:12px}#load b{font:700 64px/1 var(--cond)}#load div{height:4px;width:240px;background:#ffffff20}#load i{display:block;height:100%;width:4%;background:var(--gold)}
+#flash{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none}
+body.short .sheet>div{padding:14px 22px}body.short .sheet h2{font-size:30px}body.short .sheet p{margin-bottom:8px}body.short #spd{font-size:42px}body.short #steer{bottom:calc(30px + var(--sb))}body.short #panel h1{font-size:44px}
+body.mid #top div{gap:16px}body.mid #top,body.mid #bot{padding-left:18px;padding-right:calc(14px + var(--sr))}body.mid #bot{gap:14px}body.mid #bot button{font-size:20px}body.mid #top button{font-size:18px}body.mid #panel{padding-left:calc(18px + var(--sl));padding-right:18px}
+body.tall #panel{inset:auto 0 0 0;width:auto;height:auto;max-height:calc(56*var(--vh));padding:16px 20px calc(12px + var(--sb))}body.tall #panel h1{font-size:44px;margin-bottom:8px}body.tall #top{left:0;padding-left:14px;padding-right:14px}body.tall #top div{gap:12px}body.tall #top button{font-size:17px}body.tall #bot{left:0;bottom:auto;top:calc(62px + var(--st));background:none;padding:8px 14px 0;gap:10px}body.tall #bot button{font-size:19px}body.tall #steer{width:calc(44*var(--vw));left:12px;bottom:calc(40px + var(--sb))}body.tall .ped{height:170px;width:60px}body.tall #brake{right:88px}body.tall #btns{gap:6px;top:calc(66px + var(--st))}body.tall #goal{top:calc(16px + var(--st));left:auto;right:16px;transform:none}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+/* phones held upright: the whole game turns sideways, so it is always horizontal */
+#app{position:fixed;inset:0;overflow:hidden}
+body.rot #app{inset:auto;top:0;left:100%;width:calc(100*var(--vw));height:calc(100*var(--vh));transform-origin:0 0;transform:rotate(90deg)}
+body.rot{--sl:env(safe-area-inset-top,0px);--sr:env(safe-area-inset-bottom,0px);--st:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-left,0px)}
+</style>
+</head>
+<body>
+<div id="app">
+<canvas id="view" aria-label="3D view of the road"></canvas>
+<div id="menu" hidden>
+  <div id="panel">
+    <h1>Highline Ladakh</h1>
+    <div class="pick"><button id="rPrev" aria-label="Previous route">‹</button><div aria-live="polite"><small id="rNum"></small><b id="rName"></b><small id="rPlace"></small></div><button id="rNext" aria-label="Next route">›</button></div>
+    <button id="start"><span>Start ride</span><span aria-hidden="true">›</span></button>
+    <button class="row" id="traffic"><span>Traffic</span><b></b></button>
+    <button class="row" id="newStart"><span>New starting point</span><b aria-hidden="true">›</b></button>
+  </div>
+  <div id="top"><div><button id="time"></button><button id="hide">Hide menu</button></div><div><button id="ride"><small>Ride type</small><span class="gold"></span></button><button id="setBtn">Settings</button></div></div>
+  <div id="bot"><button id="bike"><small>Motorcycle</small><span></span></button><button id="paint"><small>Paint</small><i id="dot"></i><span></span></button><button id="resume"><small>Saved ride</small><span class="gold"></span></button></div>
+</div>
+<button id="unhide" hidden>Show menu</button>
+<button id="skip" hidden>Tap to skip</button>
+<div id="hud" hidden>
+  <div id="read"><span id="spd">0</span><small id="unit">km/h</small><span id="gear" class="gold">A1</span><span id="km">0.00 km</span></div>
+  <div id="goal" hidden><span></span><small></small></div>
+  <div id="btns">
+    <button id="bHorn" aria-label="Horn"><svg viewBox="0 0 24 24"><path d="M4 10v4h3l7 5V5L7 10zM17.5 9a4 4 0 0 1 0 6M20 6.5a8 8 0 0 1 0 11"/></svg></button>
+    <button id="bLamp" aria-label="Headlight" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 5c5 0 8 3 8 7s-3 7-8 7zM9 7 3 6M9 12H3M9 17l-6 1"/></svg></button>
+    <button id="bCam" aria-label="Change camera"><svg viewBox="0 0 24 24"><path d="M3 7h12v10H3zM15 11l6-4v10l-6-4z"/></svg></button>
+    <button id="bPause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+  </div>
+  <div id="toast" role="status"></div>
+  <div id="steer" role="slider" aria-label="Steering" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0"><i></i><i></i><div id="sfill"></div><div id="knob"></div></div>
+  <div id="brake" class="ped" role="slider" aria-label="Brake" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><u></u><span>Brake</span></div>
+  <div id="gas" class="ped" role="slider" aria-label="Gas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><u></u><span>Gas</span></div>
+</div>
+<div id="flash"></div>
+<div class="sheet" id="settings" hidden><div><h2>Settings</h2>
+  <label class="row"><span>Sound</span><input id="vol" type="range" min="0" max="100"></label>
+  <label class="row"><span>Steering strength</span><input id="sens" type="range" min="60" max="140"></label>
+  <button class="row" id="assist"><span>Bend assist</span><b></b></button>
+  <button class="row" id="qual"><span>Graphics</span><b></b></button>
+  <button class="row" id="units"><span>Speed</span><b></b></button>
+  <small>Keyboard: arrows or WASD to ride, C camera, H horn, L light, P pause.</small>
+  <button class="main" id="setDone">Done</button></div></div>
+<div class="sheet" id="paused" hidden><div><h2>Paused</h2><p id="pInfo"></p><button class="main" id="go">Keep riding</button><button class="alt" id="pSet">Settings</button><button class="alt" id="pGar">Back to garage</button></div></div>
+<div class="sheet" id="over" hidden><div><h2 id="oT"></h2><p id="oP"></p><button class="main" id="oGo"></button><button class="alt" id="oGar">Back to garage</button></div></div>
+<div id="load"><b>Highline Ladakh</b><div><i></i></div><small id="loadT">Loading the bike</small></div>
+</div>
+<script src="three.min.js"></script>
+<script src="lib.js"></script>
+<script src="world.js"></script>
+<script src="sky.js"></script>
+<script src="buildings.js"></script>
+<script src="life.js"></script>
+<script src="bike.js"></script>
+<script src="auto.js"></script>
+<script src="traffic.js"></script>
+<script src="sound.js"></script>
+<script src="post.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
