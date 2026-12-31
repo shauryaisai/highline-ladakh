@@ -209,6 +209,9 @@ function leafShader(m, uni, size, sway) {
       .replace('#include <normal_fragment_begin>', 'float faceDirection=1.;vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;');
   };
 }
+/* Weakest phones: no bump maps, so no fine relief; colour, tracks, paint and snow stay. */
+const GROUND_MAP_MIN = GROUND_MAP_LITE.replace(/if\(dist<45\.\)gn=.*?;(?=gn\.xy)/, '').replace(/if\(dist<120\.\)rn=.*?;/, '');
+const FACE_NORMAL_MIN = 'float faceDirection=1.;vec3 normal=normalize(gFace);vec3 nonPerturbedNormal=normal;';
 class World {
   constructor(scene, tex) {
     this.scene = scene; this.tex = tex; this.chunks = new Map(); this.time = 0; this.slots = {}; this.index = {};
@@ -222,9 +225,9 @@ class World {
     this.mat.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, this.uni);
       sh.vertexShader = 'attribute vec4 aw;attribute float au;varying vec4 vAw;varying float vU;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvAw=aw;vU=au;');
-      sh.fragmentShader = GROUND_HEAD + sh.fragmentShader.replace('#include <map_fragment>', this.simple ? GROUND_MAP_LITE : GROUND_MAP)
+      sh.fragmentShader = GROUND_HEAD + sh.fragmentShader.replace('#include <map_fragment>', this.min ? GROUND_MAP_MIN : this.simple ? GROUND_MAP_LITE : GROUND_MAP)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=gRough;')
-        .replace('#include <normal_fragment_begin>', FACE_NORMAL).replace('#include <normal_fragment_maps>', APPLY_NORMAL);
+        .replace('#include <normal_fragment_begin>', this.min ? FACE_NORMAL_MIN : FACE_NORMAL).replace('#include <normal_fragment_maps>', this.min ? '' : APPLY_NORMAL);
     };
     this.rockMat = new THREE.MeshStandardMaterial({ map: Ground.texture('rocks_c', true, false), normalMap: Ground.texture('rocks_n', false, false), roughness: .93, envMapIntensity: .55 });
     this.rockMat.onBeforeCompile = sh => { // snow, moss or sand settles on the top faces
@@ -238,16 +241,26 @@ class World {
       sh.vertexShader = 'attribute float depth;varying float vD;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvD=depth;');
       sh.fragmentShader = 'varying float vD;uniform float uT;uniform sampler2D uNz;uniform vec3 uDeep,uShal;float gFoam,gCalm;\n' + sh.fragmentShader
         .replace('#include <color_fragment>', `
-          {vec2 q=vNormalMapUv;float t=uT*.05;vec4 a=texture2D(uNz,q*vec2(2.,1.)+vec2(0.,t)),b=texture2D(uNz,q*vec2(4.,2.)+vec2(.3,t*3.4)),c=texture2D(uNz,q*vec2(7.,3.)+vec2(.1,t*9.));
+          {vec2 q=vNormalMapUv;float t=uT*.05;vec4 a=texture2D(uNz,q*vec2(2.,1.)+vec2(0.,t)),b=texture2D(uNz,q*vec2(4.,2.)+vec2(.3,t*3.4)),c;
+          #ifdef HL_MIN
+          c=b.brga;
+          #else
+          c=texture2D(uNz,q*vec2(7.,3.)+vec2(.1,t*9.));
+          #endif
+
           float edge=1.-smoothstep(.05,.75,vD+(b.r-.5)*.9),fast=smoothstep(.70,.86,a.g*.62+b.g*.42);
           gFoam=clamp(smoothstep(.42,.66,c.r)*fast*.75+edge*smoothstep(.44,.72,c.g*.6+b.g*.4+edge*.04)*smoothstep(-.02,.22,vD),0.,1.);
           vec3 w=mix(uShal,uDeep,smoothstep(0.,1.9,vD+(a.b-.5)*1.3))*(.72+.56*a.r);gCalm=.35+1.3*smoothstep(.3,.7,b.a);diffuseColor.rgb=mix(w,vec3(.86,.92,.93),gFoam*.9);}`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(roughness,.8,gFoam);')
         .replace('#include <normal_fragment_maps>', `
-          {float t=uT*.05;vec3 n1=texture2D(normalMap,vNormalMapUv*vec2(4.,2.)+vec2(0.,t*3.)).xyz*2.-1.,n2=texture2D(normalMap,vNormalMapUv*vec2(9.,5.)+vec2(.4,t*8.)).xyz*2.-1.;
+          {float t=uT*.05;vec3 n1=texture2D(normalMap,vNormalMapUv*vec2(4.,2.)+vec2(0.,t*3.)).xyz*2.-1.,n2=vec3(0.);
+          #ifndef HL_MIN
+          n2=texture2D(normalMap,vNormalMapUv*vec2(9.,5.)+vec2(.4,t*8.)).xyz*2.-1.;
+          #endif
+
           float k=.62*gCalm/(1.+length(vViewPosition)*.010);normal=normalize(tbn*vec3((n1.xy+n2.xy*.7)*k,1.));}`);
     };
-    this.mat.customProgramCacheKey = () => 'ground' + (this.simple ? 1 : 0); this.simple = false; this.detail = 1;
+    this.mat.customProgramCacheKey = () => 'ground' + (this.min ? 2 : this.simple ? 1 : 0); this.simple = this.min = false; this.cast = 9; this.fullAhead = 3; this.detail = 1;
     this.geo = this.propGeometry(); this.kits();
     this.gateMade();
   }
@@ -451,7 +464,9 @@ class World {
   slot(name) { if (!this.slots[name]) { const k = this.kind(name); k.mesh = k.tiers.map((t, i) => this.instanced(t[0], k.mat, 64, !i)); k.n = k.tiers.map(() => 0); this.slots[name] = k; } return this.slots[name]; }
   instanced(g, mat, cap, near) { const m = new THREE.InstancedMesh(g, mat, cap); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3); m.frustumCulled = false; m.castShadow = near; m.receiveShadow = near; m.count = 0; m.visible = false; this.scene.add(m); return m; }
   /* 1 = full scenery; lower = simpler shapes sooner and fewer small stones, for phones */
-  setDetail(simple, detail) { if (simple !== this.simple) { this.simple = simple; this.mat.needsUpdate = true; } if (detail !== this.detail) { this.detail = detail; this.dirty = true; } }
+  setDetail(simple, detail, min, cast, fullAhead) {
+    if (simple !== this.simple || min !== this.min) { this.simple = simple; this.min = min; this.mat.needsUpdate = true; } if (cast !== this.cast || fullAhead !== this.fullAhead) { this.cast = cast; this.fullAhead = fullAhead; this.dirty = true; }
+    if (detail !== this.detail) { this.detail = detail; this.dirty = true; } }
   fillSlots(s) {
     const here = Math.floor(s / CH), at = this.chunks.get(here) || this.chunks.values().next().value; if (!at) return;
     const ox = at.position.x, oz = at.position.z, me = this.road.at(s + 6, -1, this._me || (this._me = { x: 0, z: 0 })), th = this.road.th(s), fx = Math.sin(th), fz = -Math.cos(th); this.filled = s;
@@ -467,10 +482,10 @@ class World {
         const a = c.userData.items[name]; if (!a) continue; const dx = c.position.x - ox, dz = c.position.z - oz, ex = c.position.x - me.x, ez = c.position.z - me.z;
         for (let i = 0; i < a.length; i += 19) { const t = tier(a, i, ex, ez); if (t < 0) continue; const M = K.mesh[t].instanceMatrix.array, C = K.mesh[t].instanceColor.array, q = n[t]++, m = q * 16; for (let e = 0; e < 16; e++) M[m + e] = a[i + e]; M[m + 12] += dx; M[m + 14] += dz; C[q * 3] = a[i + 16]; C[q * 3 + 1] = a[i + 17]; C[q * 3 + 2] = a[i + 18]; }
       }
-      K.mesh.forEach((m, i) => { m.count = n[i]; m.visible = n[i] > 0; m.position.set(ox, 0, oz); if (n[i]) m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; });
+      K.mesh.forEach((m, i) => { m.castShadow = !i && this.cast > 0 && (this.cast > 8 || name !== 'rubble'); m.count = n[i]; m.visible = n[i] > 0; m.position.set(ox, 0, oz); if (n[i]) m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; });
     }
     // distant chunks draw a thinned triangle list over the same vertices
-    const I = this.triangles(); for (const [k, c] of this.chunks) { c.children[0].castShadow = !this.simple || (k >= here - 1 && k <= here + 2); const g = c.children[0].geometry, far = k > here + (this.simple ? 1 : 3) || k < here - 1, want = far ? I.lite : I.inner; if (g.index.array !== want) c.children[0].geometry = this.withIndex(g, want); }
+    const I = this.triangles(); for (const [k, c] of this.chunks) { c.children[0].castShadow = this.cast > 8 || (k >= here - 1 && k <= here + this.cast); const g = c.children[0].geometry, far = k > here + this.fullAhead || k < here - (this.fullAhead ? 1 : 0), want = far ? I.lite : I.inner; if (g.index.array !== want) c.children[0].geometry = this.withIndex(g, want); }
   }
   /* same vertex buffers, other triangle list */
   withIndex(g, list) { const h = new THREE.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]); h.setIndex(new THREE.BufferAttribute(list, 1)); h.boundingSphere = g.boundingSphere; g.attributes = {}; g.dispose(); return h; } // dispose frees only the old index

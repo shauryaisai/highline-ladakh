@@ -663,6 +663,7 @@ class Bike {
     this.root.updateMatrixWorld(true); tM.copy(this.body.matrixWorld).invert(); const ch = this.torso.visible;
     for (let i = 0; i < 2; i++) { const a = this.arm[i], s = a.s; this.hands[i].localToWorld(tA.set(s * .013, .036, .112)).applyMatrix4(tM); ch ? tB.set(.022 + s * .186, 1.278 - s * .018, .138) : tB.set(s * .235, 1.13, .50); tD.copy(tB).lerp(tA, .5); tD.x += s * (ch ? .085 + s * .018 : .075); tD.y -= ch ? .095 + s * .022 : .075; tD.z += .03; this.seg(a.up, tD, tB); this.seg(a.lo, tA, tD); }
   }
+  setLight(v) { if (v === !!this.light) return; this.light = v; if (this.mode) this.dress(this.fallen ? 'chase' : this.mode); } // simpler cockpit for weak phones
   show(mode) { this.mode = mode; this.fallen = false; this.dress(mode); }
   /* The tank hides the engine and back wheel from the rider, so they are drawn only while the camera is away from the saddle (start swoop, crash). */
   lookFrom() {
@@ -670,7 +671,7 @@ class Bike {
     let near = false; if (h && h.camera) near = this.body.worldToLocal(tA.copy(h.camera.position)).distanceToSquared(tB.set(0, 1.43, .4)) < .3; const S = this.set[1]; S.chassis.visible = S.rear.visible = !near;
   }
   dress(mode) {
-    const r = mode !== 'garage', far = mode === 'chase', A = this.makeSet(0), B = this.makeSet(1); for (const k in A) { const useB = far || (mode === 'fp' && k !== 'tank' && k !== 'steer' && k !== 'gloves'); A[k].visible = !useB; B[k].visible = useB; } this.gloves = (far ? B : A).gloves; if (!r) this.gloves.visible = false; for (const a of this.arm) for (const m of a.zip) m.visible = !far;
+    const r = mode !== 'garage', far = mode === 'chase', A = this.makeSet(0), B = this.makeSet(1); for (const k in A) { const useB = far || (mode === 'fp' && (this.light || (k !== 'tank' && k !== 'steer' && k !== 'gloves'))); A[k].visible = !useB; B[k].visible = useB; } this.gloves = (far || (mode === 'fp' && this.light) ? B : A).gloves; if (!r) this.gloves.visible = false; for (const a of this.arm) for (const m of a.zip) m.visible = !far;
     this.fistShade.visible = r; for (const h of this.hands) h.visible = r; for (const a of this.arm) a.up.visible = a.lo.visible = r; this.torso.visible = far; this.stand.visible = !r;
   }
   update(o, dt) { // o: speed m/s, rpm 0..1, steer rad, brake, lamp, night

@@ -25,7 +25,7 @@ const SKYLOOK = {
    takes the colour of the sky behind it, glows towards the sun, lies thicker in the valley and is mixed in
    before tone mapping, so far ground melts into the sky. The values are typed arrays on purpose: three.js
    copies uniforms per material but keeps typed arrays by reference, so one write reaches all materials. */
-const HAZE = { hlHor: new Float32Array(3), hlZen: new Float32Array(3), hlGlow: new Float32Array(3), hlSun: new Float32Array(3), hlFog: new Float32Array(4) };
+const HAZE = { hlHor: new Float32Array(3), hlZen: new Float32Array(3), hlGlow: new Float32Array(3), hlSun: new Float32Array(3), hlFog: new Float32Array(4), hlUp: new Float32Array(3), hlDn: new Float32Array(3) };
 const HAZE_GLSL = `uniform vec3 hlHor,hlZen,hlGlow,hlSun;
   vec3 hlAir(vec3 r){float s=max(dot(r,hlSun),0.);float s2=s*s,s8=s2*s2;s8*=s8;return mix(hlHor,hlZen,clamp(r.y*1.5,0.,.55))+hlGlow*(s2*.22+s8*.6);}`;
 {
@@ -100,7 +100,11 @@ class Sky {
           }else{
             c=mix(hor,zen,1.-exp(-y*4.2));c+=hlGlow*(sd*sd*.16+pow(sd,12.)*.35);
             // finer edges than the picture has
+            #ifdef HL_MIN
+            float w=.5;
+            #else
             float w=n(vec2(az*900.,el*450.))*.6+n(vec2(az*2100.,el*1050.))*.4;
+            #endif
             thick=clamp(tx.r+(w-.5)*.28*tx.r*(1.-tx.r)*4.,0.,1.)*cover;
             float lm=tx.g*tx.g*1.6;c=mix(c,mix(vec3(.30,.36,.47),vec3(1.62,1.56,1.46),smoothstep(.12,.85,lm))*(.94+.12*w)*cloudC,thick);
           }
@@ -150,9 +154,20 @@ class Sky {
     const lit = this.sun.intensity * S.y / Math.PI + (T.dark ? .05 : .3); gnd.setRGB(...route.ground).multiplyScalar(.42).multiply(this.sun.color.clone().lerp(col(1, 1, 1), .4)).multiplyScalar(lit);
     this.hemi.intensity = T.hemi; this.hemi.color.copy(hor).lerp(zen, .35).multiplyScalar(T.dark ? 9 : 1.2); this.hemi.groundColor.copy(gnd).multiplyScalar(T.dark ? 3 : 1.5);
     renderer.toneMappingExposure = T.exp;
-    u.calm.value = 1; if (this.env) this.env.dispose(); this.env = this.pm.fromScene(this.envScene, 0, 1, 3000); u.calm.value = 0; this.scene.environment = this.env.texture; this.envI = T.env;
+    u.calm.value = 1; if (this.env) this.env.dispose(); this.env = this.pm.fromScene(this.envScene, 0, 1, 3000); this.average(renderer, zen, hor, gnd); u.calm.value = 0; this.scene.environment = this.env.texture; this.envI = T.env;
     this.buildRanges(route, T);
   }
+  /* the sky's mean light from above and from below, for the lighter shading */
+  average(renderer, zen, hor, gnd) {
+    const rt = this.avg || (this.avg = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType })), c = this.avgCam || (this.avgCam = new THREE.PerspectiveCamera(125, 1, 1, 3000)), px = new Uint16Array(1024), old = renderer.getRenderTarget();
+    [[HAZE.hlUp, 1, hor.clone().lerp(zen, .45)], [HAZE.hlDn, -1, gnd]].forEach(([out, up, spare]) => {
+      c.rotation.x = up * Math.PI / 2; c.updateMatrixWorld(); renderer.setRenderTarget(rt); renderer.render(this.envScene, c); px.fill(0); const s = [0, 0, 0];
+      try { renderer.readRenderTargetPixels(rt, 0, 0, 16, 16, px); for (let i = 0; i < 1024; i += 4) for (let k = 0; k < 3; k++) s[k] += THREE.DataUtils.fromHalfFloat(px[i + k]) / 256; } catch (e) { /* use the plain colours */ }
+      out.set(s[0] + s[1] + s[2] > 0 && s.every(Number.isFinite) ? s : [spare.r, spare.g, spare.b]); });
+    renderer.setRenderTarget(old);
+  }
+  /* lighter: a quarter of the triangles in the far ranges, nearer end of the built ground, shorter shader for the clouds */
+  setDetail(end, coarse, min) { this.far = end; if (coarse !== this.coarse) { this.coarse = coarse; for (const m of this.ranges.children) m.geometry.setIndex(this.rangeIndex[coarse ? 1 : 0]); } if (min !== !!this.mat.defines.HL_MIN) { this.mat.defines = min ? { HL_MIN: 1 } : {}; this.mat.needsUpdate = true; } }
   /* `end` is where the built ground stops, in metres */
   reach(end) { this.end = end; HAZE.hlFog.set([this.look.haze / (end * 1.03), end * .94, end * .985, .0035]); this.scene.fog.near = end * .15; this.scene.fog.far = end; }
 
@@ -204,16 +219,16 @@ class Sky {
         KK[q * 2 + 1] = Math.max(0, lit);
       }
     }
-    const I = [], n = R + 1; for (let i = 0; i < A; i++) for (let j = 0; j < R; j++) { const p = i * n + j; I.push(p, p + n, p + 1, p + 1, p + n, p + n + 1); }
+    const n = R + 1; this.rangeIndex = this.rangeIndex || [1, 2].map(k => { const I = []; for (let i = 0; i < A; i += k) for (let j = 0; j < R; j += k) { const p = i * n + j, q = p + n * k; I.push(p, q, p + k, p + k, q, q + k); } return new THREE.BufferAttribute(new Uint16Array(I), 1); });
     for (let s = 0; s < SEC; s++) { // eight sectors, so most are culled
       const f = s * A * n, t = (s + 1) * A * n + n, g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(V.slice(f * 3, t * 3), 3)); g.setAttribute('k', new THREE.BufferAttribute(KK.slice(f * 2, t * 2), 2)); g.setIndex(I);
+      g.setAttribute('position', new THREE.BufferAttribute(V.slice(f * 3, t * 3), 3)); g.setAttribute('k', new THREE.BufferAttribute(KK.slice(f * 2, t * 2), 2)); g.setIndex(this.rangeIndex[this.coarse ? 1 : 0]);
       const m = new THREE.Mesh(g, this.rangeMat); m.renderOrder = 2; this.ranges.add(m);
     }
   }
   follow(cam, focus, dt) {
     this.u.t.value += dt; this.dome.position.copy(cam); this.ranges.position.set(cam.x, focus.y - 12, cam.z);
-    const hl = window.highline, sh = this.sun.shadow, near = hl && hl.state === 'garage', low = sh.mapSize.x < 2000, end = low ? 440 : 600; if (this.end !== end) this.reach(end);
+    const hl = window.highline, sh = this.sun.shadow, near = hl && hl.state === 'garage', end = this.far || 600; if (this.end !== end) this.reach(end);
     // the shadow box looks ahead of the camera; close and fine in the garage
     const half = near ? 13 : 28; if (half !== this.box) { this.box = half; const c = sh.camera; c.left = c.bottom = -half; c.right = c.top = half; c.updateProjectionMatrix(); }
     this.pt.copy(focus); if (hl && !near) { hl.camera.getWorldDirection(this.fw); this.fw.y = 0; this.pt.addScaledVector(this.fw.normalize(), 17); }

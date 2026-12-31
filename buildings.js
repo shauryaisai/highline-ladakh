@@ -468,9 +468,14 @@ window.Buildings = (() => {
           bTex=mix(tx*mix(1.,big*(.7+.3*mid),.5),sn,sg); diffuseColor.rgb=bTex*bV.rgb*bV.rgb;`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=bG.z*mix(1.,clamp(1.25-.3*bTex.g,.6,1.1),.6);')
         .replace('#include <normal_fragment_maps>', `
+          #ifdef HL_MIN
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.8,.83,.88),bSnow*bV.a*smoothstep(.55,.8,dot(normal,viewMatrix[1].xyz)));
+          #else
           { vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition),face=normal; vec2 s0=dFdx(bU),s1=dFdy(bU); vec3 a1=cross(q1,normal),a0=cross(normal,q0),T=a1*s0.x+a0*s1.x,B=a1*s0.y+a0*s1.y; float dt=max(dot(T,T),dot(B,B)),sc=dt==0.?0.:inversesqrt(dt);
             vec2 nm=(texture(bN,vec3(bU,ly)).xy*2.-1.)*1.15*(1.-sg); normal=normalize(T*sc*nm.x+B*sc*nm.y+face*sqrt(max(.05,1.-dot(nm,nm))));
-            float up=inverseTransformDirection(face,viewMatrix).y; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.8,.83,.88),bSnow*bV.a*smoothstep(.55,.8,up+(bTex.g-1.)*.35)); }`)
+            float up=inverseTransformDirection(face,viewMatrix).y; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.8,.83,.88),bSnow*bV.a*smoothstep(.55,.8,up+(bTex.g-1.)*.35)); }
+          #endif
+`)
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=bNight*(bG.x*vec3(1.,.56,.2)*(.55+.45*bTex)*1.9+diffuseColor.rgb*bG.y*bG.y*vec3(1.,.6,.28)*2.6);');
     };
     material.customProgramCacheKey = () => 'buildings';

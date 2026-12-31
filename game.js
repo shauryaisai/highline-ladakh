@@ -5,8 +5,8 @@ const $ = id => document.getElementById(id), G = 9.81;
 const KEY = 'highline-v1';
 const store = Object.assign({ route: 0, bike: 0, paint: 0, time: 0, traffic: 0, ride: 0, vol: 70, sens: 100, assist: 1, qual: 0, mph: 0, cam: 0, saved: null, best: {} }, (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })());
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { } };
-const TIME = ['day', 'dusk', 'night'], TIMEN = ['Day sky', 'Golden hour', 'Night sky'], TRAF = [['two', 'Two-way'], ['one', 'Same way only'], ['off', 'Off']], RIDES = ['Free ride', 'Checkpoints'], QUAL = ['Auto', 'High', 'Low'], ASSIST = ['Off', 'Light', 'Strong'];
-for (const [k, n] of [['route', 4], ['bike', BIKES.length], ['paint', PAINTS.length], ['time', 3], ['traffic', 3], ['ride', 2], ['assist', 3], ['qual', 3], ['cam', 3]]) if (!(store[k] >= 0 && store[k] < n)) store[k] = 0;
+const TIME = ['day', 'dusk', 'night'], TIMEN = ['Day sky', 'Golden hour', 'Night sky'], TRAF = [['two', 'Two-way'], ['one', 'Same way only'], ['off', 'Off']], RIDES = ['Free ride', 'Checkpoints'], QUAL = ['Auto', 'High', 'Low', 'Very low', 'Extremely low'], ASSIST = ['Off', 'Light', 'Strong'];
+for (const [k, n] of [['route', 4], ['bike', BIKES.length], ['paint', PAINTS.length], ['time', 3], ['traffic', 3], ['ride', 2], ['assist', 3], ['qual', 5], ['cam', 3]]) if (!(store[k] >= 0 && store[k] < n)) store[k] = 0;
 
 let renderer, scene, camera, tex, world, sky, bike, traffic, mirrorRT, mirrorCam, mirrorMat, dust, post;
 let W = 1, H = 1, state = 'load', pr = 1, slow = 0, frame = 0, clock = 0;
@@ -137,7 +137,7 @@ function envLevels() { const e = sky.envI; world.mat.envMapIntensity = world.roc
 const spot = () => 240 + Math.floor(Math.random() * 7000);
 /* a good place to park: fairly straight and level */
 function vista() { let best = 300, sc = 1e9; for (let i = 0; i < 40; i++) { const s = spot(), k = Math.abs(world.road.k(s)) * 90 + Math.abs(world.road.k(s + 50)) * 40 + Math.abs(world.road.slope(s)) * 12; if (k < sc) { sc = k; best = s; } } return best; }
-function newBike() { if (bike) { scene.remove(bike.root); bike.dispose(); } bike = new Bike(BIKES[store.bike], store.paint); scene.add(bike.root); Crash.use({ get world() { return world; }, traffic, bike, P, scene, thud: k => sound.thud(k), px: () => H * pr * .9 }); for (const g of bike.glass) g.material = mirrorMat; }
+function newBike() { if (bike) { scene.remove(bike.root); bike.dispose(); } bike = new Bike(BIKES[store.bike], store.paint); scene.add(bike.root); bike.setLight(!!L.light); Crash.use({ get world() { return world; }, traffic, bike, P, scene, thud: k => sound.thud(k), px: () => H * pr * .9 }); for (const g of bike.glass) g.material = mirrorMat; }
 function garage() {
   if (state === 'ride' || state === 'pause' || state === 'crash') keep(); state = 'garage'; stand(); traffic.clear(); world.setGate(null); cam.chase = null; bike.show('garage'); for (const i of ['hud', 'over', 'paused', 'skip', 'unhide', 'settings']) $(i).hidden = true; $('menu').hidden = false; labels();
 }
@@ -155,11 +155,13 @@ function settings(open) { labels(); $('settings').hidden = !open; if (state === 
 function unpause() { if (state !== 'pause') return; $('paused').hidden = true; state = 'ride'; last = 0; if (document.activeElement) document.activeElement.blur(); }
 let toastT = 0; function toast(t, ms) { const e = $('toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), ms || 1600); }
 const hudOld = {}; const put = (id, v) => { if (hudOld[id] !== v) { hudOld[id] = v; $(id).textContent = v; } };
+const shown = {}, fresh = (k, v) => shown[k] !== v && (shown[k] = v, true); // touch the page only when a value really changed: that is slow on phones
 function hud() {
-  put('spd', Math.round(P.v * 3.6 * (store.mph ? .6214 : 1))); put('gear', 'A' + P.gear); put('km', roundKm(P.base + P.dist));
-  const s = input.tSteer, k = $('knob'), w = $('steer').offsetWidth / 2 - 40; k.style.transform = `translateX(${s * w}px)`; const f = $('sfill').style; f.width = Math.abs(s) * w + 'px'; f.transform = s < 0 ? 'translateX(-100%)' : ''; k.style.borderColor = Math.abs(s) > .02 ? '#ffac3c' : '#fff'; $('steer').setAttribute('aria-valuenow', Math.round(s * 100));
-  for (const [id, v] of [['gas', input.tGas], ['brake', input.tBrake]]) { const e = $(id), u = e.firstElementChild.style; u.height = v * 100 + '%'; u.opacity = v > .01 ? 1 : 0; e.setAttribute('aria-valuenow', Math.round(v * 100)); }
-  if (store.ride) { const g = $('goal'); g.firstElementChild.textContent = Math.max(0, run.t).toFixed(1); g.lastElementChild.textContent = `${run.n} passed, next in ${Math.max(0, Math.round(run.next - P.s))} m`; g.classList.toggle('low', run.t < 10); }
+  const v = Math.round(P.v * 3.6 * (store.mph ? .6214 : 1)), km = roundKm(P.base + P.dist); if (fresh('v', v)) put('spd', v); if (fresh('g', P.gear)) put('gear', 'A' + P.gear); if (fresh('km', km)) put('km', km);
+  const s = Math.round(input.tSteer * 200) / 200; if (fresh('w', W + 'x' + H + turned)) { shown.half = $('steer').offsetWidth / 2 - 40; shown.s = null; }
+  if (fresh('s', s)) { const k = $('knob').style, f = $('sfill').style, w = shown.half; k.transform = `translateX(${s * w}px)`; f.width = Math.abs(s) * w + 'px'; f.transform = s < 0 ? 'translateX(-100%)' : ''; k.borderColor = Math.abs(s) > .02 ? '#ffac3c' : '#fff'; $('steer').setAttribute('aria-valuenow', Math.round(s * 100)); }
+  for (const [id, q] of [['gas', input.tGas], ['brake', input.tBrake]]) { const n = Math.round(q * 100); if (!fresh(id, n)) continue; const e = $(id), u = e.firstElementChild.style; u.height = n + '%'; u.opacity = n > 1 ? 1 : 0; e.setAttribute('aria-valuenow', n); }
+  if (store.ride) { const g = $('goal'), a = Math.max(0, run.t).toFixed(1), b = `${run.n} passed, next in ${Math.max(0, Math.round(run.next - P.s))} m`; if (fresh('t', a)) { g.firstElementChild.textContent = a; g.classList.toggle('low', run.t < 10); } if (fresh('n', b)) g.lastElementChild.textContent = b; }
 }
 function checkpoints(dt) {
   if (!store.ride) return; if (P.v > .5 || run.n) run.t -= dt; if (P.s >= run.next) { run.n++; const add = Math.max(27, 46 - run.n * 1.5); run.t += add; run.next += 700; world.setGate(run.next); toast(`Checkpoint, +${Math.round(add)} s`); sound.tone([880, 1320], .18, .08); }
@@ -200,21 +202,27 @@ const route = d => { cyc('route', ROUTES.length, d); busy(() => { loadRoute(300)
 click('rPrev', () => route(-1)); click('rNext', () => route(1)); click('traffic', () => cyc('traffic', 3)); click('newStart', () => busy(() => loadAt(vista()))); click('time', () => { cyc('time', 3); busy(() => { toneFor(); sky.set(world.route, TIME[store.time], renderer); envLevels(); dust.m.material.uniforms.c.value.setRGB(...world.route.ground).multiplyScalar(store.time === 2 ? .06 : .8); }); });
 click('ride', () => cyc('ride', 2)); click('bike', () => { cyc('bike', BIKES.length); newBike(); bike.show('garage'); }); click('paint', () => { cyc('paint', PAINTS.length); bike.setPaint(store.paint); });
 click('hide', () => { $('menu').hidden = true; $('unhide').hidden = false; }); click('unhide', () => { $('menu').hidden = false; $('unhide').hidden = true; });
-click('setBtn', () => settings(true)); click('pSet', () => settings(true)); click('setDone', () => settings(false)); click('assist', () => cyc('assist', 3)); click('units', () => cyc('mph', 2)); click('qual', () => { cyc('qual', 3); quality(); });
+click('setBtn', () => settings(true)); click('pSet', () => settings(true)); click('setDone', () => settings(false)); click('assist', () => cyc('assist', 3)); click('units', () => cyc('mph', 2)); click('qual', () => { cyc('qual', 5); if (store.qual === 0) { store.level = 2; store.res = 0; save(); } quality(); });
 for (const k of ['vol', 'sens']) $(k).addEventListener('input', () => { store[k] = +$(k).value; save(); });
 $('view').addEventListener('pointerdown', e => { if (state === 'garage') cam.drag = [px(e), py(e), cam.yaw, cam.orbit]; else if (state === 'intro') cam.intro = 1; }); addEventListener('pointermove', e => { if (cam.drag) { cam.yaw = cam.drag[2] - (px(e) - cam.drag[0]) * .007; cam.orbit = clamp(cam.drag[3] + (py(e) - cam.drag[1]) * .006, -.5, 1.6); } }); for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { cam.drag = null; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); }); addEventListener('pagehide', () => { if (state === 'ride' || state === 'pause') keep(); }); addEventListener('blur', () => { for (const k in keys) delete keys[k]; }); addEventListener('contextmenu', e => e.preventDefault());
 
 /* ---------- drawing ---------- */
-/* Levels: 0 computer, 1 strong phone, 2 normal phone, 3 weak phone. Auto starts phones at 2 and steps down by itself when frames are slow. */
+/* Levels: 0 computer, 1 strong phone, 2 normal phone, 3 low, 4 very low, 5 extremely low. Auto starts phones at 2 and steps down by itself when frames are slow.
+   pr: pixels drawn per screen point, every/mirror: frames between two shadow or mirror pictures (every 0: no shadows), lite: see lite.js,
+   cast: ground pieces ahead that throw shadows (0: the plants and stones do not either), full: finely built pieces ahead, end: metres of built ground, life: how far people and animals are drawn */
 const TIERS = [
-  { pr: 1.6, post: 4, shadow: 2048, every: 1, mirror: 2, detail: 1, ahead: 10 }, { pr: 1.35, post: 2, shadow: 1024, every: 1, mirror: 3, detail: .6, ahead: 7, simple: true },
-  { pr: 1.25, post: 0, shadow: 1024, every: 2, mirror: 4, detail: .42, ahead: 7, simple: true }, { pr: 1, post: 0, shadow: 512, every: 3, mirror: 9, detail: .28, ahead: 7, simple: true }];
+  { pr: 1.6, post: 4, shadow: 2048, every: 1, mirror: 2, detail: 1, ahead: 10, lite: 0, cast: 9, full: 3, end: 600, life: [270, 30] },
+  { pr: 1.35, post: 2, shadow: 1024, every: 1, mirror: 3, detail: .6, ahead: 7, simple: true, lite: 1, cast: 2, full: 1, end: 440, life: [270, 30] },
+  { pr: 1.2, post: 0, shadow: 1024, every: 2, mirror: 4, detail: .42, ahead: 7, simple: true, lite: 2, cast: 2, full: 1, end: 440, life: [220, 22], coarse: true },
+  { pr: .95, post: 0, shadow: 512, every: 3, mirror: 9, detail: .26, ahead: 6, simple: true, lite: 2, cast: 1, full: 1, end: 380, life: [160, 14], coarse: true, light: true },
+  { pr: .75, post: 0, shadow: 512, every: 4, mirror: 18, bare: true, detail: .17, ahead: 5, simple: true, lite: 3, cast: 0, full: 0, end: 320, life: [120, 8], coarse: true, light: true },
+  { pr: .55, post: 0, shadow: 512, every: 0, mirror: 45, bare: true, detail: .1, ahead: 4, simple: true, lite: 3, cast: 0, full: 0, end: 262, life: [80, 0], coarse: true, light: true }];
 const phone = matchMedia('(pointer:coarse)').matches; let tier = 0, L = TIERS[0];
 function quality(keep) {
-  if (!keep) tier = store.qual === 1 ? (phone ? 1 : 0) : store.qual === 2 ? 3 : phone ? Math.max(2, store.level || 2) : 0;
+  if (!keep) tier = store.qual === 1 ? (phone ? 1 : 0) : store.qual > 1 ? store.qual + 1 : phone ? clamp(store.level || 2, 2, 4) : 0;
   L = TIERS[tier]; const cap = Math.min(devicePixelRatio || 1, store.qual === 1 ? 2 : L.pr, phone && store.qual === 0 && store.res || 9); pr = keep ? Math.min(pr, cap) : cap; slow = 0; renderer.setPixelRatio(pr); renderer.setSize(W, H, false);
-  post.samples = L.post; if (post.rt) { post.rt.depthTexture.dispose(); post.rt.dispose(); post.rt = null; } post.cut(); world.setDetail(!!L.simple, L.detail); mirrorRT.setSize(L.simple ? 256 : 512, L.simple ? 112 : 224);
+  post.samples = L.post; if (post.rt) { post.rt.depthTexture.dispose(); post.rt.dispose(); post.rt = null; } post.cut(); world.setDetail(!!L.simple, L.detail, L.lite > 2, L.cast, L.full); sky.setDetail(L.end, !!L.coarse, L.lite > 2); Lite.set(L.lite); Life.reach(...L.life); if (bike) bike.setLight(!!L.light); sky.sun.castShadow = L.every > 0; mirrorRT.setSize(L.simple ? 256 : 512, L.simple ? 112 : 224);
   renderer.shadowMap.type = L.simple ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; toneFor(); const sh = L.shadow; if (sky.sun.shadow.mapSize.x !== sh) { sky.sun.shadow.mapSize.set(sh, sh); if (sky.sun.shadow.map) { sky.sun.shadow.map.dispose(); sky.sun.shadow.map = null; } } }
 let turned = false; // true while an upright phone shows the game sideways
 function layout() {
@@ -228,6 +236,7 @@ function box(e) { const r = e.getBoundingClientRect(); return turned ? { left: r
 function resize() { layout(); camera.aspect = W / H; renderer.setPixelRatio(pr); renderer.setSize(W, H, false); }
 function mirrors() { // one rear view shared by both mirrors; never in the same frame as the shadows
   if (!(firstPerson() || state === 'intro' || state === 'garage') || frame % L.mirror !== 1 % L.mirror) return; const hid = []; if (L.simple) for (const n in world.slots) if (n !== 'tree') for (const m of world.slots[n].mesh) if (m.visible) { m.visible = false; hid.push(m); }
+  if (L.bare) { const drop = o => { if (o.visible && !o.isLight) { o.visible = false; hid.push(o); } }; for (const c of world.chunks.values()) c.children.forEach((o, i) => i && drop(o)); for (const c of traffic.list) if (c.s > P.s || c.s < P.s - 60) drop(c.g); } // weak phones: sky, ground and the vehicles behind
   const b = bike.root, vis = b.visible, sa = renderer.shadowMap.autoUpdate; b.visible = false; renderer.shadowMap.autoUpdate = false; mirrorCam.position.set(0, 1.35, .6).applyMatrix4(b.matrixWorld); mirrorCam.quaternion.copy(b.quaternion); mirrorCam.rotateY(Math.PI); mirrorCam.rotateX(-.03);
   sky.dome.position.copy(mirrorCam.position); renderer.setRenderTarget(mirrorRT); renderer.render(scene, mirrorCam); renderer.setRenderTarget(null); sky.dome.position.copy(camera.position); b.visible = vis; renderer.shadowMap.autoUpdate = sa; for (const m of hid) m.visible = true;
 }
@@ -254,7 +263,7 @@ function draw() { // Low graphics skips the final pass
   frame++; if (frame % 20 === 7 && state === 'ride') Crash.idle();
 }
 let last = 0, manual = false;
-function loop(t) { requestAnimationFrame(loop); if (manual || (last && t - last < 10)) return; const dt = last ? Math.min(.066, (t - last) / 1000) : 1 / 60, raw = t - last; last = t; if (dt <= 0) return; step(dt); draw(); if (store.qual === 0 && frame > 60 && raw < 400) { slow = damp(slow, raw > 45 ? 2.4 : raw > 25 ? 1 : raw < 18 ? -.2 : .2, .6, dt); if (slow > .7) { slow = 0; if (tier < 3) { tier++; if (phone) { store.level = tier; save(); } quality(true); } else if (pr > .62) { pr = Math.max(.62, pr * .85); if (phone) { store.res = pr; save(); } resize(); } } } }
+function loop(t) { requestAnimationFrame(loop); if (manual || (last && t - last < 10)) return; const dt = last ? Math.min(.066, (t - last) / 1000) : 1 / 60, raw = t - last; last = t; if (dt <= 0) return; step(dt); draw(); if (store.qual === 0 && frame > 60 && raw < 400) { slow = damp(slow, raw > 45 ? 2.4 : raw > 25 ? 1 : raw < 18 ? -.2 : .2, .6, dt); if (slow > .7) { slow = 0; if (tier < 4) { tier++; if (phone) { store.level = tier; save(); } quality(true); } else if (pr > .62) { pr = Math.max(.62, pr * .85); if (phone) { store.res = pr; save(); } resize(); } } } }
 
 /* ---------- start-up ---------- */
 const tick = () => new Promise(r => setTimeout(r, 20)), bar = (n, t) => { $('load').querySelector('i').style.width = n + '%'; $('loadT').textContent = t; };
@@ -264,7 +273,7 @@ THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars
 async function boot() {
   layout();
   try { await Promise.race([document.fonts.load('700 40px "Barlow Condensed"'), new Promise(r => setTimeout(r, 1800))]); } catch (e) { }
-  renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' }); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id); /* nearest first, so hidden pixels are never shaded */ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: !(phone && store.qual > 2), powerPreference: 'high-performance' }); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.setOpaqueSort((a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.z - b.z || a.id - b.id); /* nearest first, so hidden pixels are never shaded */ renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(50, 1, .06, 4000); bar(15, 'Weathering the rock'); await tick(); await Promise.all([window.Ground, window.Buildings, window.Life, window.Auto, window.SkyKit, window.TrafficKit, window.BikeKit].map(m => m && m.load && m.load(renderer))); tex = makeTextures(); bar(55, 'Cutting the road'); await tick();
   world = new World(scene, tex); sky = new Sky(scene, renderer); mirrorRT = new THREE.WebGLRenderTarget(512, 224, { type: THREE.HalfFloatType }); mirrorCam = new THREE.PerspectiveCamera(34, 512 / 224, .5, 4000); mirrorMat = new THREE.MeshBasicMaterial({ map: mirrorRT.texture, color: 0xdfe6ee }); makeDust();
   post = new Post(); traffic = new Traffic(scene, world); traffic.onNear = () => toast('Close pass'); traffic.onHonk = (d, k) => sound.tone(k === 'car' ? [440, 554] : [233, 277, 349], .5, .05 * (1 - d / 60) + .02);

@@ -4,7 +4,7 @@
    figures that stand close to the rider. Legs, arms, heads and tails move in the vertex shader. */
 'use strict';
 window.Life = (() => {
-  const SEE = 270, BACK = -45, NEAR = 30, MOVE = 95, CAP = 14, DIR = 'assets/life_data.js';
+  let SEE = 270, NEAR = 30; const BACK = -45, MOVE = 95, CAP = 14, DIR = 'assets/life_data.js';
   const kinds = {}, groups = new Map(), time = { value: 0 };
   let root = null, blobs = null, birds = null, ready = false;
 
@@ -220,5 +220,5 @@ window.Life = (() => {
     await Promise.all(Object.keys(LIFE_DATA).map(n => new Promise((ok, bad) => { const d = LIFE_DATA[n], i = Object.assign(new Image(), { crossOrigin: "anonymous" }); i.onload = () => { kinds[n] = { d, img: i }; ok(); }; i.onerror = () => bad(new Error('texture of ' + n)); i.src = 'data:image/webp;base64,' + d.tex; })));
     window.LIFE_DATA = null; ready = true;
   }
-  return { load, place, drop, update, _kinds: kinds, _kind: kind, _groups: groups, _plan: plan, _put(f) { return f; } };
+  return { load, place, drop, update, reach(see, near) { SEE = see; NEAR = near; }, _kinds: kinds, _kind: kind, _groups: groups, _plan: plan, _put(f) { return f; } };
 })();
